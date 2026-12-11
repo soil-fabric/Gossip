@@ -48,6 +48,17 @@ GossipScuttlebuttProtocol >> acceptsListValues [
 	^ false
 ]
 
+{ #category : 'decoding' }
+GossipScuttlebuttProtocol >> addressFrom: aByteArray [
+	"The bytes of an address as the kind of address this gossiper has itself. A
+	SocketAddress and a ByteArray with the same bytes are equal but have different
+	hashes, and an endpoint is a key of the table: one read as the other kind would
+	never be found, and the member would be known twice. The legacy format keeps the
+	class on the wire; here the cluster is taken to use one kind."
+
+	^ gossiper localEndpoint address class withAll: aByteArray
+]
+
 { #category : 'accessing' }
 GossipScuttlebuttProtocol >> checkValue: aValue ofKey: aKey [
 
@@ -149,8 +160,8 @@ GossipScuttlebuttProtocol >> endpointFrom: aString [
 	colon := aString lastIndexOf: $:.
 	colon = 0 ifTrue: [ ^ self error: 'not an endpoint: ' , aString printString ].
 	^ GossipEndpoint
-		  address: (((aString copyFrom: 1 to: colon - 1) substrings: '.')
-				   collect: #asInteger) asByteArray
+		  address: (self addressFrom: (((aString copyFrom: 1 to: colon - 1)
+				     substrings: '.') collect: #asInteger) asByteArray)
 		  port: (aString copyFrom: colon + 1 to: aString size) asInteger
 ]
 
