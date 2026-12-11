@@ -3,7 +3,8 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'gossiper',
-		'socket'
+		'socket',
+		'traffic'
 	],
 	#classInstVars : [
 		'instance'
@@ -45,14 +46,29 @@ GossipSender >> sendMessage: aMessage toAdress: address port: port [
 	and out to the log host. What comes up and what goes down is still said; what
 	travels is not."
 
+	| string |
+	string := STON toString: aMessage.
 	socket 
-		sendUDPData: (STON toString: aMessage)
+		sendUDPData: string
 	 	toHost: address  
-		port: port 
-	
+		port: port.
+	self traffic recordSent: string size kind: aMessage trafficKind
 ]
 
 { #category : 'accessing' }
 GossipSender >> stop [
 	socket closeAndDestroy 
+]
+
+{ #category : 'accessing' }
+GossipSender >> traffic [
+	"What this sender counts into. The gossiper's, once it has handed it over."
+
+	^ traffic ifNil: [ traffic := GossipTraffic new ]
+]
+
+{ #category : 'accessing' }
+GossipSender >> traffic: aGossipTraffic [
+
+	traffic := aGossipTraffic
 ]

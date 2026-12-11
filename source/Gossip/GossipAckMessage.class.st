@@ -62,6 +62,12 @@ GossipAckMessage >> requestUpdatesFrom: digest since: anInteger [
 	digests add: (digest startingFrom: anInteger).
 ]
 
+{ #category : 'accessing' }
+GossipAckMessage >> trafficKind [
+
+	^ #ack
+]
+
 { #category : 'as yet unclassified' }
 GossipAckMessage >> updateEndpoint: endpoint with: stateDelta [ 
 	delta at: endpoint put: stateDelta 

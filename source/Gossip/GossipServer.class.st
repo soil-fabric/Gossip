@@ -9,7 +9,8 @@ Class {
 		'port',
 		'publishedPort',
 		'gossiper',
-		'address'
+		'address',
+		'traffic'
 	],
 	#category : 'Gossip',
 	#package : 'Gossip'
@@ -129,12 +130,15 @@ GossipServer >> received: aString from: anEndpoint [
 	carries the whole message it failed on, and putting that in a log is how one bad
 	datagram becomes a megabyte."
 
+	self traffic recordReceived: aString size.
 	aString size = self bufferSize ifTrue: [
+		self traffic recordDroppedBufferFilled.
 		^ gossiper log: 'dropped a datagram from ' , anEndpoint printString
 			  , ' that filled the whole buffer - it was cut short' ].
 	[ gossiper received: aString from: anEndpoint ]
 		on: Error
 		do: [ :anError |
+			self traffic recordDroppedUnreadable.
 			gossiper log: 'could not read a datagram of ' , aString size printString
 				, ' bytes from ' , anEndpoint printString , ': ' , anError class name ]
 ]
@@ -186,4 +190,17 @@ GossipServer >> stop [
 		process terminate ].
 	socket ifNotNil: [  
 		socket closeAndDestroy ]
+]
+
+{ #category : 'accessing' }
+GossipServer >> traffic [
+	"What this server counts into. The gossiper's, once it has handed it over."
+
+	^ traffic ifNil: [ traffic := GossipTraffic new ]
+]
+
+{ #category : 'accessing' }
+GossipServer >> traffic: aGossipTraffic [
+
+	traffic := aGossipTraffic
 ]
