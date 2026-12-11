@@ -35,6 +35,12 @@ GossipAck2Message >> processIn: aGossiper [
 	aGossiper endpoints processAck2Message: self
 ]
 
+{ #category : 'accessing' }
+GossipAck2Message >> trafficKind [
+
+	^ #ack2
+]
+
 { #category : 'as yet unclassified' }
 GossipAck2Message >> updateEndpoint: endpoint with: stateDelta [ 
 	delta at: endpoint put: stateDelta 

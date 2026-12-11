@@ -20,3 +20,11 @@ GossipMessage >> processIn: aGossiper from: anEndpoint [
 GossipMessage >> sender: aGossipEndpoint [ 
 	sender := aGossipEndpoint 
 ]
+
+{ #category : 'accessing' }
+GossipMessage >> trafficKind [
+	"The kind this message is counted under in GossipTraffic. A message class that
+	does not name one is counted as #other rather than stopping the send."
+
+	^ #other
+]

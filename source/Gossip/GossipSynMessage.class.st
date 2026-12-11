@@ -46,3 +46,9 @@ GossipSynMessage >> processIn: gossiper from: anEndpoint [
 		ifNil: [ gossiper reply: ack to: anEndpoint ]
 		ifNotNil: [ gossiper sendMessage: ack to: sender ]
 ]
+
+{ #category : 'accessing' }
+GossipSynMessage >> trafficKind [
+
+	^ #syn
+]

@@ -10,7 +10,8 @@ Class {
 		'process',
 		'duration',
 		'running',
-		'clock'
+		'clock',
+		'traffic'
 	],
 	#classInstVars : [
 		'instance'
@@ -160,6 +161,20 @@ Gossiper >> newMessage: aClass [
 ]
 
 { #category : 'accessing' }
+Gossiper >> oversizeThreshold [
+	"Datagrams of more bytes than this are counted as oversize, which is to say as
+	fragmented on the way. 1280 unless set: the MTU of the Nebula overlay."
+
+	^ self traffic oversizeThreshold
+]
+
+{ #category : 'accessing' }
+Gossiper >> oversizeThreshold: anInteger [
+
+	self traffic oversizeThreshold: anInteger
+]
+
+{ #category : 'accessing' }
 Gossiper >> port: anInteger [ 
 	self server port: anInteger 
 ]
@@ -241,7 +256,10 @@ Gossiper >> reply: aGossipMessage to: anEndpoint [
 	gateway that translated the question lets back only what comes from the
 	address and port the question went to."
 
-	self server send: (STON toString: aGossipMessage) to: anEndpoint
+	| string |
+	string := STON toString: aGossipMessage.
+	self server send: string to: anEndpoint.
+	self traffic recordSent: string size kind: aGossipMessage trafficKind
 ]
 
 { #category : 'not defined protocol' }
@@ -318,6 +336,7 @@ Gossiper >> sender [
 	^ sender ifNil: [ 
 		sender := GossipSender new
 			gossiper: self;
+			traffic: self traffic;
 			yourself  ]
 ]
 
@@ -326,6 +345,7 @@ Gossiper >> server [
 	^ server ifNil: [
 		server := GossipServer new 
 			gossiper: self;
+			traffic: self traffic;
 			yourself ]
 ]
 
@@ -358,4 +378,20 @@ Gossiper >> stop [
 		process := nil ].
 	server ifNotNil: [ server stop ].
 	sender ifNotNil: [ sender stop ]
+]
+
+{ #category : 'accessing' }
+Gossiper >> traffic [
+	"What this gossiper has sent, received and thrown away since it started, kept
+	by the one object its sender and its server count into."
+
+	^ traffic ifNil: [ traffic := GossipTraffic new ]
+]
+
+{ #category : 'accessing' }
+Gossiper >> trafficSnapshot [
+	"The counters as a Dictionary of string keys and integers. See
+	GossipTraffic>>snapshot."
+
+	^ self traffic snapshot
 ]
