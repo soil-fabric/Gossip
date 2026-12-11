@@ -47,7 +47,7 @@ GossipSender >> sendMessage: aMessage toAdress: address port: port [
 	travels is not."
 
 	| string |
-	string := STON toString: aMessage.
+	string := gossiper encode: aMessage.
 	socket 
 		sendUDPData: string
 	 	toHost: address  

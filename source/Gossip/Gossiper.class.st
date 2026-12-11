@@ -11,7 +11,9 @@ Class {
 		'duration',
 		'running',
 		'clock',
-		'traffic'
+		'traffic',
+		'protocol',
+		'cluster'
 	],
 	#classInstVars : [
 		'instance'
@@ -29,6 +31,7 @@ Gossiper class >> instance [
 { #category : 'not defined protocol' }
 Gossiper >> addToList: aKey item: anItem [
 	| holder list |
+	self assertListValuesAreSupported.
 	holder := self localEndpointState applicationStateAt: aKey ifAbsentPut: [ GossipApplicationState new ].
 	list := holder value ifNil: [ GossipListValue new ].
 	list add: anItem.
@@ -45,6 +48,14 @@ Gossiper >> address: address [
 	self server address: address
 ]
 
+{ #category : 'private' }
+Gossiper >> assertListValuesAreSupported [
+
+	self protocol acceptsListValues ifFalse: [
+		self error: 'the protocol ' , self protocolName printString
+			, ' does not carry list values' ]
+]
+
 { #category : 'accessing' }
 Gossiper >> clock [
 	"Where this image reads the time for 'last seen'. In production the class
@@ -57,6 +68,29 @@ Gossiper >> clock [
 { #category : 'accessing' }
 Gossiper >> clock: anObject [
 	clock := anObject
+]
+
+{ #category : 'accessing' }
+Gossiper >> cluster [
+	"Which cluster this gossiper belongs to, as a String. A protocol that names the
+	cluster in what it writes throws away what names another; the legacy protocol
+	does not name it at all. One cluster, 'default', until it is set."
+
+	^ cluster ifNil: [ self defaultCluster ]
+]
+
+{ #category : 'accessing' }
+Gossiper >> cluster: aString [
+
+	aString isString ifFalse: [
+		^ self error: 'a cluster is named by a String, not ' , aString printString ].
+	cluster := aString
+]
+
+{ #category : 'accessing' }
+Gossiper >> defaultCluster [
+
+	^ 'default'
 ]
 
 { #category : 'accessing' }
@@ -75,6 +109,14 @@ Gossiper >> duration [
 Gossiper >> duration: anObject [
 
 	duration := anObject
+]
+
+{ #category : 'encoding' }
+Gossiper >> encode: aGossipMessage [
+	"What goes on the wire for a message, whatever the transport: the protocol
+	writes it."
+
+	^ self protocol encode: aGossipMessage
 ]
 
 { #category : 'accessing' }
@@ -98,8 +140,8 @@ Gossiper >> gossip [
 	"This image is seen whenever it speaks, so the answer to 'when last seen' is
 	the same kind of answer for every member, its own entry included."
 	state seenAt: self clock now.
-	message := GossipSynMessage new
-		sender: self localEndpoint;
+	message := self protocol
+		newSynMessageFrom: self localEndpoint
 		digests: self endpoints digests.
 	self randomNodes do: [ :endpoint |
 		self sendMessage: message to: endpoint ]
@@ -110,6 +152,15 @@ Gossiper >> initialize [
 	super initialize.
 	running := false.
 	generation := self newGeneration
+]
+
+{ #category : 'private' }
+Gossiper >> installProtocolNamed: aSymbol [
+
+	protocol := (GossipProtocol named: aSymbol)
+		            gossiper: self;
+		            yourself.
+	^ protocol
 ]
 
 { #category : 'accessing' }
@@ -192,6 +243,33 @@ Gossiper >> printOn: aStream [
 	aStream << 'gossiper: ' << self localEndpoint asString
 ]
 
+{ #category : 'accessing' }
+Gossiper >> protocol [
+	"What this gossiper says and how: the legacy protocol until another is chosen
+	by #protocolName:."
+
+	^ protocol ifNil: [ self installProtocolNamed: #legacy ]
+]
+
+{ #category : 'accessing' }
+Gossiper >> protocolName [
+
+	^ self protocol name
+]
+
+{ #category : 'accessing' }
+Gossiper >> protocolName: aSymbol [
+	"Choose the protocol by name: #legacy or #scuttlebutt (GossipProtocol class>>names).
+	Before the gossiper runs, not while it does: the images of a cluster change over
+	together, and one that changes its format in the middle of a conversation is no
+	use to anybody. A name that is not known is an error here, not at the first
+	datagram."
+
+	running ifTrue: [
+		^ self error: 'the protocol is chosen before the gossiper runs' ].
+	self installProtocolNamed: aSymbol
+]
+
 { #category : 'gossiping' }
 Gossiper >> gossipTargetCount [
 	"How many images this one speaks to in a round. Three, whatever the cluster
@@ -238,10 +316,10 @@ Gossiper >> randomNodes [
 
 { #category : 'as yet unclassified' }
 Gossiper >> received: aString from: endpoint [
-	self 
-		receivedMessage: (STON fromString: aString) 
-		from: endpoint.
+	"One datagram, read by the protocol and handed back as a message to
+	#receivedMessage:from: - or thrown away by it."
 
+	self protocol receive: aString from: endpoint
 ]
 
 { #category : 'as yet unclassified' }
@@ -257,7 +335,7 @@ Gossiper >> reply: aGossipMessage to: anEndpoint [
 	address and port the question went to."
 
 	| string |
-	string := STON toString: aGossipMessage.
+	string := self encode: aGossipMessage.
 	self server send: string to: anEndpoint.
 	self traffic recordSent: string size kind: aGossipMessage trafficKind
 ]
@@ -265,6 +343,7 @@ Gossiper >> reply: aGossipMessage to: anEndpoint [
 { #category : 'not defined protocol' }
 Gossiper >> removeFromList: aKey item: anItem [
 	| holder list |
+	self assertListValuesAreSupported.
 	holder := self localEndpointState applicationStateAt: aKey ifAbsentPut: [ GossipApplicationState new ].
 	list := holder value ifNil: [ GossipListValue new ].
 	list remove: anItem.
@@ -362,6 +441,7 @@ Gossiper >> stateAt: aString [
 
 { #category : 'accessing' }
 Gossiper >> stateAt: key put: value [
+	self protocol checkValue: value ofKey: key.
 	self localEndpointState applicationStateAt: key put: value
 ]
 

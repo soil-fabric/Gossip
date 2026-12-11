@@ -21,7 +21,7 @@ GossipDevsObserver >> devsServer: aDevsServer [
 GossipDevsObserver >> sendMessage: aGossipMessage to: anEndpoint [
 
 	devsServer
-		send: (STON toString: aGossipMessage)
+		send: (self encode: aGossipMessage)
 		to: anEndpoint port printString
 		port: 1
 ]
