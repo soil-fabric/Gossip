@@ -186,6 +186,32 @@ GossipScuttlebuttFormatTest >> testAnAckIsReadBackWithWhatItCarries [
 ]
 
 { #category : 'tests' }
+GossipScuttlebuttFormatTest >> testAnEndpointIsReadAsTheKindOfAddressTheGossiperHas [
+	"A SocketAddress is what an image has for itself in a deployment, and its hash is not that of a ByteArray with the same bytes: an endpoint read as the wrong kind is not found in the table it belongs to."
+
+	| socketReader read |
+	socketReader := GossipMessageKeepingGossiper new
+		                address: (SocketAddress fromDottedString: '10.0.0.3');
+		                port: 4003;
+		                protocolName: #scuttlebutt;
+		                cluster: 'alpha';
+		                yourself.
+	socketReader
+		received: (exchange a encode: exchange syn)
+		from: sender.
+	read := socketReader readMessages first value.
+	self assert: read digests first endpoint address class equals: SocketAddress.
+	self
+		assert: read digests first endpoint hash
+		equals: (GossipEndpoint
+				 address: (SocketAddress fromDottedString: '10.0.0.1')
+				 port: 4001) hash.
+	self
+		assert: (self readBack: exchange syn by: exchange a) digests first endpoint address class
+		equals: ByteArray
+]
+
+{ #category : 'tests' }
 GossipScuttlebuttFormatTest >> testAnEndpointIsAStringOfAddressAndPort [
 
 	| array |
