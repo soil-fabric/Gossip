@@ -17,6 +17,12 @@ GossipMessage >> processIn: aGossiper from: anEndpoint [
 ]
 
 { #category : 'accessing' }
+GossipMessage >> sender [
+
+	^ sender
+]
+
+{ #category : 'accessing' }
 GossipMessage >> sender: aGossipEndpoint [ 
 	sender := aGossipEndpoint 
 ]

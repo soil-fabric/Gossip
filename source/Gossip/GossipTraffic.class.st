@@ -7,8 +7,10 @@ Sent datagrams are counted per kind of message - syn, ack, ack2, and #other for 
 message class that names none - as how many, how many bytes in all, the largest, and
 how many were larger than the oversize threshold. The threshold is the size beyond
 which a datagram no longer fits the MTU of the overlay (Nebula: 1280) and IP
-fragments it. Received datagrams are counted as a whole, and the two kinds of
-datagram that are thrown away are counted apart.
+fragments it. Received datagrams are counted as a whole, and the three kinds of
+datagram that are thrown away are counted apart: one that filled the buffer, one that
+could not be read, and one that was not meant for this gossiper (another cluster or
+format).
 
 The counters are filled on the sending path once a second to three targets, so
 recording is integer additions on slots allocated once: no block, no dictionary.
@@ -27,6 +29,7 @@ Class {
 		'receivedDatagrams',
 		'receivedBytes',
 		'droppedBufferFilled',
+		'droppedForeign',
 		'droppedUnreadable',
 		'oversizeThreshold'
 	],
@@ -61,6 +64,7 @@ GossipTraffic >> initialize [
 	receivedDatagrams := 0.
 	receivedBytes := 0.
 	droppedBufferFilled := 0.
+	droppedForeign := 0.
 	droppedUnreadable := 0
 ]
 
@@ -87,6 +91,14 @@ GossipTraffic >> oversizeThreshold: anInteger [
 GossipTraffic >> recordDroppedBufferFilled [
 
 	droppedBufferFilled := droppedBufferFilled + 1
+]
+
+{ #category : 'recording' }
+GossipTraffic >> recordDroppedForeign [
+	"A datagram that reads as a message but is not for this gossiper: another
+	cluster, another format version, the format of the other protocol."
+
+	droppedForeign := droppedForeign + 1
 ]
 
 { #category : 'recording' }
@@ -131,6 +143,7 @@ GossipTraffic >> snapshot [
 		at: 'received.datagrams' put: receivedDatagrams;
 		at: 'received.bytes' put: receivedBytes;
 		at: 'dropped.bufferFilled' put: droppedBufferFilled;
+		at: 'dropped.foreign' put: droppedForeign;
 		at: 'dropped.unreadable' put: droppedUnreadable;
 		at: 'oversizeThreshold' put: self oversizeThreshold.
 	^ snapshot

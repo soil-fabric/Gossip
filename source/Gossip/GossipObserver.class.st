@@ -46,9 +46,9 @@ GossipObserver >> gossip [
 	node ifNil: [ ^ self ].
 	answered := false.
 	self
-		sendMessage: (GossipSynMessage new
-				 digests: self endpoints digests;
-				 yourself)
+		sendMessage: (self protocol
+				 newSynMessageFrom: nil
+				 digests: self endpoints digests)
 		to: node
 ]
 

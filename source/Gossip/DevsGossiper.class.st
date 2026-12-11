@@ -30,7 +30,7 @@ DevsGossiper >> reply: aGossipMessage to: endpoint [
 { #category : 'not defined protocol' }
 DevsGossiper >> sendMessage: aGossipMessage to: endpoint [
 	devsServer
-		send: (STON toString: aGossipMessage)
+		send: (self encode: aGossipMessage)
 		to: endpoint port printString
 		port: 1
 ]
