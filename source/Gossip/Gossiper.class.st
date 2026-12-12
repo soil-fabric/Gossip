@@ -163,6 +163,23 @@ Gossiper >> installProtocolNamed: aSymbol [
 	^ protocol
 ]
 
+{ #category : 'reading members' }
+Gossiper >> knowsMember: aGossipEndpoint [
+	"Whether this image has heard of that member. Its own entry counts once it has
+	touched its own state."
+
+	^ self protocol knowsMember: aGossipEndpoint
+]
+
+{ #category : 'reading members' }
+Gossiper >> lastSeenOfMember: aGossipEndpoint [
+	"When this image last saw that member's own heartbeat move forward, by this
+	gossiper's clock, or nil while nothing has ever been heard from it. Purely local
+	knowledge, and an observation rather than a judgement."
+
+	^ self protocol lastSeenOfMember: aGossipEndpoint
+]
+
 { #category : 'accessing' }
 Gossiper >> localEndpoint [
 	^ self server endpoint
@@ -191,6 +208,14 @@ Gossiper >> log: aString [
 	gossipers can run in one image, and in the tests here they do."
 
 	GossipSignal emit: self localEndpoint asString , ': ' , aString
+]
+
+{ #category : 'reading members' }
+Gossiper >> memberEndpoints [
+	"Every member this image has heard of, as GossipEndpoints, its own included once
+	it has touched its own state."
+
+	^ self protocol memberEndpoints
 ]
 
 { #category : 'gossiping' }
@@ -325,6 +350,24 @@ Gossiper >> received: aString from: endpoint [
 { #category : 'as yet unclassified' }
 Gossiper >> receivedMessage: aMessage from: endpoint [
 	aMessage processIn: self from: endpoint
+]
+
+{ #category : 'test support' }
+Gossiper >> recordMember: aGossipEndpoint values: aDictionary seenAt: aDateAndTimeOrNil [
+	"What a datagram would have left behind, without the datagram: that member with
+	these values (key -> value) and, unless nil, that moment as when it was last seen.
+	Whatever the member already held stays, the keys given are written over it. A
+	member that is not known yet becomes known; with nil it stays never heard from.
+
+	For tests that need other members to look at and have no use for a second
+	gossiper. It lives here and not with the tests because the tests of Rhizome and of
+	the applications load this package without Gossip-Tests, and because it is the
+	one door a test goes through, whatever the protocol keeps behind it."
+
+	self protocol
+		recordMember: aGossipEndpoint
+		values: aDictionary
+		seenAt: aDateAndTimeOrNil
 ]
 
 { #category : 'utilities - objectiveC' }
@@ -474,4 +517,33 @@ Gossiper >> trafficSnapshot [
 	GossipTraffic>>snapshot."
 
 	^ self traffic snapshot
+]
+
+{ #category : 'reading members' }
+Gossiper >> valueOfKey: aString atMember: aGossipEndpoint ifAbsent: aBlock [
+	"The value that member holds under that key. An unknown member and a known
+	member without the key are the same to the reader: the block's answer."
+
+	^ self protocol
+		  valueOfKey: aString
+		  atMember: aGossipEndpoint
+		  ifAbsent: aBlock
+]
+
+{ #category : 'reading members' }
+Gossiper >> valuesWithKeyPrefix: aString atMember: aGossipEndpoint [
+	"Every key of that member that starts with the prefix, with its value, as a new
+	Dictionary: key -> value, the key whole. Empty for an unknown member and for a
+	prefix nothing starts with."
+
+	^ self protocol valuesWithKeyPrefix: aString atMember: aGossipEndpoint
+]
+
+{ #category : 'test support' }
+Gossiper >> versionOfKey: aString atMember: aGossipEndpoint [
+	"The version that member's key stands at here, or nil when the member or the key
+	is not known. What a test asks to see that writing the same value again was
+	passed over: the version did not move."
+
+	^ self protocol versionOfKey: aString atMember: aGossipEndpoint
 ]

@@ -15,7 +15,7 @@ BaselineOfGossip >> baseline: spec [
 			spec
 				package: 'Gossip' with: [ ];
 				package: 'Gossip-Tests' with: [ spec requires: #('Gossip') ];
-				package: 'Gossip-Simulation-Tests' with: [ spec requires: #('Gossip' 'PharoDEVS') ].
+				package: 'Gossip-Simulation-Tests' with: [ spec requires: #('Gossip' 'Gossip-Tests' 'PharoDEVS') ].
 
 			spec
 				group: 'default' with: #('Core' 'Simulation');
