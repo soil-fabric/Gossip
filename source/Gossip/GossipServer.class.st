@@ -144,12 +144,26 @@ GossipServer >> received: aString from: anEndpoint [
 ]
 
 { #category : 'running' }
-GossipServer >> run [ 
-	socket := Socket newUDP 
-		setPort: self port; 
+GossipServer >> run [
+	"The receiver runs above the work of the image, at userInterruptPriority.
+
+	At userBackgroundPriority it read nothing while any process at the usual
+	priority was computing without waiting. What the image knows of the others is
+	refreshed by what it receives, so a long stretch of such work - a nightly backup
+	of a large database, measured on 2026-12-12 - made every member look stale to
+	whoever asked right after it, though all of them were talking the whole time.
+	Receiving is cheap and comes a few datagrams a second, so running it first
+	costs the work next to nothing.
+
+	The gossiper's state has no lock, now as before: whichever of the receiver and
+	the gossip round has the higher priority may interrupt the other, and before
+	this it was the round that interrupted the receiver."
+
+	socket := Socket newUDP
+		setPort: self port;
 		yourself.
 	process := [ self runLoop ]
-		forkAt: Processor userBackgroundPriority 
+		forkAt: Processor userInterruptPriority
 		named: 'Gossip receiver on port ', self port printString
 ]
 
