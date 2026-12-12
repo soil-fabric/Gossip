@@ -1,5 +1,5 @@
 "
-A gossip model on the simulated network, played with each protocol: members that lose datagrams, a member that restarts, an observer that reads the table. Written once and run for each protocol by a subclass that names it (GossipLegacyDevsTest, GossipScuttlebuttDevsTest), so that the two are held to the same expectations.
+A gossip model on the simulated network, played with each protocol: members that lose datagrams, a member that restarts, an observer that reads the table, and one run in which three members gossip of their own accord while a loss and a restart happen as events of the run. Written once and run for each protocol by a subclass that names it (GossipLegacyDevsTest, GossipScuttlebuttDevsTest), so that the two are held to the same expectations.
 
 The solver cannot be resumed, so every round is issued before the one run, as in the other tests of this package.
 "
@@ -51,6 +51,23 @@ GossipProtocolDevsTest >> addHost: aString with: aGossiper [
 ]
 
 { #category : 'running' }
+GossipProtocolDevsTest >> at: aTime do: aBlock [
+	"Have something happen once, while the run is going. A trigger repeats, so the
+	block guards itself."
+
+	| done |
+	done := false.
+	network addComponent: (DEVSPluggableTrigger new
+			 name: ('once' , aTime printString) asSymbol;
+			 period: aTime;
+			 onTickDo: [ :time |
+				 done ifFalse: [
+						 done := true.
+						 aBlock value ] ];
+			 yourself)
+]
+
+{ #category : 'running' }
 GossipProtocolDevsTest >> generationOfAAt: aGossiper [
 
 	^ (aGossiper endpoints endpointStateAt: endpointA ifAbsent: [ ^ nil ])
@@ -70,6 +87,24 @@ GossipProtocolDevsTest >> gossiper: aGossiper on: aPort [
 				endpointB };
 		devsServer: (self addHost: aPort printString with: aGossiper).
 	^ aGossiper
+]
+
+{ #category : 'running' }
+GossipProtocolDevsTest >> letTheClocksFollowTheSimulationOf: aCollection [
+	"Each gossiper reads the time from a clock of its own, and here they all follow
+	the model's clock: one tick is one second. Without this the timestamps would
+	come from the wall clock, which has nothing to do with what the run is doing."
+
+	| start |
+	start := DateAndTime year: 2026 month: 12 day: 12.
+	aCollection do: [ :each |
+		each clock: (GossipManualClock from: start) ].
+	network addComponent: (DEVSPluggableTrigger new
+			 name: #clocks;
+			 period: 1;
+			 onTickDo: [ :time |
+				 aCollection do: [ :each | each clock now: start + time seconds ] ];
+			 yourself)
 ]
 
 { #category : 'accessing' }
@@ -182,6 +217,83 @@ GossipProtocolDevsTest >> testMembersConvergeDespiteLostDatagrams [
 		((gossA endpoints endpointStateAt: endpointB) applicationStateAt:
 			 'service.test') value
 		equals: 'B'
+]
+
+{ #category : 'tests' }
+GossipProtocolDevsTest >> testThreeMembersGossipingOfTheirOwnAccordSurviveALossAndARestartInOneRun [
+	"The rounds are nobody's call here: each member gossips every so often on its
+	own, with periods that differ so that they interleave. The loss and the restart
+	are events of the same run. The third member is cut off from both others at 100
+	and restarts while it is, at 170, so what it published before is gone from its
+	table and it comes back with a new incarnation; the cut is healed at 220.
+
+	What is asked is what a reader would see: that the others stopped hearing from it
+	while it was cut off - its 'last seen' stands still, and it is not nil, because it
+	had been heard from before - that afterwards everyone knows everyone and what each
+	one says, and that what it said before the restart is replaced rather than kept."
+
+	| gossC endpointC seenAt190 seenAt215 |
+	gossC := self gossiper: DevsGossiper new on: 9004.
+	endpointC := gossC localEndpoint.
+	gossC stateAt: 'service.c' put: 'before'.
+	self letTheClocksFollowTheSimulationOf: {
+			gossA.
+			gossB.
+			gossC }.
+	gossA devsServer every: 20 do: [ :srv | gossA gossip ].
+	gossB devsServer every: 25 do: [ :srv | gossB gossip ].
+	gossC devsServer every: 30 do: [ :srv | gossC gossip ].
+	self at: 100 do: [
+		router simulateNetworkPartition: '9004' and: '9001'.
+		router simulateNetworkPartition: '9004' and: '9002' ].
+	self at: 170 do: [
+		gossC restart.
+		gossC stateAt: 'service.after' put: 'after' ].
+	self at: 190 do: [ seenAt190 := gossA lastSeenOfMember: endpointC ].
+	self at: 215 do: [ seenAt215 := gossA lastSeenOfMember: endpointC ].
+	self at: 220 do: [
+		router healPartition: '9004' and: '9001'.
+		router healPartition: '9004' and: '9002' ].
+	simulation := DEVSSimulation new
+		              model: network;
+		              coordinator: DEVSRootSolver new;
+		              yourself.
+	simulation runTo: 500.
+	self assert: seenAt190 notNil.
+	self assert: seenAt215 equals: seenAt190.
+	self assert: (gossA lastSeenOfMember: endpointC) > seenAt215.
+	{ gossA. gossB. gossC } do: [ :each |
+		{ endpointA. endpointB. endpointC } do: [ :member |
+			self assert: (each knowsMember: member).
+			self assert: (each lastSeenOfMember: member) notNil ] ].
+	{ gossA. gossB } do: [ :each |
+		self
+			assert: (each
+					 valueOfKey: 'service.after'
+					 atMember: endpointC
+					 ifAbsent: [ nil ])
+			equals: 'after'.
+		self
+			assert: (each
+					 valueOfKey: 'service.c'
+					 atMember: endpointC
+					 ifAbsent: [ #absent ])
+			equals: #absent ].
+	self
+		assert: (gossC
+				 valueOfKey: 'service.test'
+				 atMember: endpointA
+				 ifAbsent: [ nil ])
+		equals: 'before'.
+	self
+		assert: (gossC
+				 valueOfKey: 'service.test'
+				 atMember: endpointB
+				 ifAbsent: [ nil ])
+		equals: 'B'.
+	self
+		assert: (gossA lastSeenOfMember: (GossipEndpoint address: #[ 127 0 0 1 ] port: 9999))
+		equals: nil
 ]
 
 { #category : 'tests' }
