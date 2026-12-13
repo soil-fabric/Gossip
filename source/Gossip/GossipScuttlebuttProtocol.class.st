@@ -1,20 +1,20 @@
 "
-The format of the Scuttlebutt rebuild: a message is plain data, an Array in STON, and carries no class name.
+The Scuttlebutt rebuild: a message is plain data, an Array in STON, and carries no class name, and the state behind it is a model of its own (GossipMemberTable).
 
     [ formatVersion, cluster, kind, sender, ... ]
 
 The first four places are the head and stay as they are whatever comes after. The format version is an Integer, 2 here; the format of the other protocol has no version and is counted as 1. The cluster is a String, the kind is 'syn', 'ack' or 'ack2', the sender is the endpoint as a String 'a.b.c.d:port' or nil for an observer, which is answered where its datagram came from. What follows depends on the kind, and each part is an Array of its own:
 
-    syn   [ ..., digests ]
-    ack   [ ..., digests, deltas ]
-    ack2  [ ..., deltas ]
-    digest [ endpoint, generation, version ]
-    delta  [ endpoint, generation, heartbeatVersion, entries ]
+    syn    [ ..., digests ]
+    ack    [ ..., digests, deltas ]
+    ack2   [ ..., deltas ]
+    digest [ endpoint, generation, heartbeat, maxVersion, lastGcVersion ]
+    delta  [ endpoint, generation, heartbeat, fromVersionExcluded, maxVersion, lastGcVersion, entries ]
     entry  [ key, version, value ]
 
-A later field is added at the end of a digest or a delta, and a part that is new after the existing ones, so that no place of the head moves.
+A later field is added at the end of a digest or a delta, and a part that is new after the existing ones, so that no place of the head moves. No stage speaks this protocol yet, which is why the format may change without a new format version until one does.
 
-In this step it is the same protocol as the other one in everything but the wire. The messages are the same objects over the same state, so what is written is the digests and the application states a message holds today, and what is read is turned back into those objects. Because of that a value has to be plain data - a String, an Integer, a Boolean, nil, an Array or a Dictionary of these. A value that is not is refused when it is written (Gossiper>>stateAt:put:), and a GossipListValue is not supported at all.
+A message is that Array and nothing else: it is built here, written by STON, read back by STON and compared here, with no object of this package in between (the message classes and GossipEndpoints are the other protocol's). The heartbeat is a counter of its own and travels in the digests; a delta carries the heartbeat its member has, to be read like that of a digest, but a heartbeat alone never makes one. A value has to be plain data - a String, an Integer, a Boolean, nil, an Array or a Dictionary of these. A value that is not is refused when it is written (Gossiper>>stateAt:put:), and a GossipListValue is not supported at all.
 
 A datagram that is in the other format, in another format version or of another cluster is thrown away: counted (GossipTraffic>>recordDroppedForeign) and logged once for each sender that sent it, not once for each datagram. The format of the other protocol is recognised without being read: it never starts with an opening bracket.
 "
@@ -22,7 +22,8 @@ Class {
 	#name : 'GossipScuttlebuttProtocol',
 	#superclass : 'GossipProtocol',
 	#instVars : [
-		'discardedSenders'
+		'discardedSenders',
+		'table'
 	],
 	#category : 'Gossip',
 	#package : 'Gossip'
@@ -52,11 +53,17 @@ GossipScuttlebuttProtocol >> acceptsListValues [
 GossipScuttlebuttProtocol >> addressFrom: aByteArray [
 	"The bytes of an address as the kind of address this gossiper has itself. A
 	SocketAddress and a ByteArray with the same bytes are equal but have different
-	hashes, and an endpoint is a key of the table: one read as the other kind would
-	never be found, and the member would be known twice. The legacy format keeps the
-	class on the wire; here the cluster is taken to use one kind."
+	hashes, and an endpoint is a key wherever it is kept as one: one read as the other
+	kind would never be found. The legacy format keeps the class on the wire; here the
+	cluster is taken to use one kind."
 
 	^ gossiper localEndpoint address class withAll: aByteArray
+]
+
+{ #category : 'gossiping' }
+GossipScuttlebuttProtocol >> beat [
+
+	self table beat
 ]
 
 { #category : 'accessing' }
@@ -66,47 +73,6 @@ GossipScuttlebuttProtocol >> checkValue: aValue ofKey: aKey [
 		self error: 'the value of ' , aKey printString , ' is a '
 			, aValue class name
 			, ', and this protocol carries plain data only: a String, an Integer, a Boolean, nil, an Array or a Dictionary of these' ]
-]
-
-{ #category : 'decoding' }
-GossipScuttlebuttProtocol >> deltaFrom: anArray [
-
-	| states |
-	states := Dictionary new.
-	(anArray at: 4) do: [ :entry |
-		states
-			at: (entry at: 1)
-			put: (GossipApplicationState new
-					 maxVersion: (entry at: 2);
-					 value: (entry at: 3);
-					 yourself) ].
-	^ GossipEndpointStateDelta new
-		  heartbeatState: (GossipHeartbeatState new
-				   generation: (anArray at: 2);
-				   version: (anArray at: 3);
-				   yourself);
-		  applicationStates: states;
-		  yourself
-]
-
-{ #category : 'decoding' }
-GossipScuttlebuttProtocol >> deltasFrom: anArray [
-
-	| deltas |
-	deltas := Dictionary new.
-	anArray do: [ :each |
-		deltas at: (self endpointFrom: (each at: 1)) put: (self deltaFrom: each) ].
-	^ deltas
-]
-
-{ #category : 'decoding' }
-GossipScuttlebuttProtocol >> digestsFrom: anArray [
-
-	^ (anArray collect: [ :each |
-		   GossipDigest
-			   endpoint: (self endpointFrom: (each at: 1))
-			   generation: (each at: 2)
-			   version: (each at: 3) ]) asOrderedCollection
 ]
 
 { #category : 'decoding' }
@@ -127,30 +93,9 @@ GossipScuttlebuttProtocol >> discard: aReason from: anEndpoint [
 ]
 
 { #category : 'encoding' }
-GossipScuttlebuttProtocol >> encode: aGossipMessage [
+GossipScuttlebuttProtocol >> encode: aMessage [
 
-	| kind parts |
-	kind := aGossipMessage trafficKind.
-	parts := kind == #syn
-		         ifTrue: [ { (self wireDigestsOf: aGossipMessage digests) } ]
-		         ifFalse: [
-			         kind == #ack
-				         ifTrue: [
-					         {
-						         (self wireDigestsOf: aGossipMessage digests).
-						         (self wireDeltasOf: aGossipMessage delta) } ]
-				         ifFalse: [
-					         kind == #ack2
-						         ifTrue: [ { (self wireDeltasOf: aGossipMessage delta) } ]
-						         ifFalse: [
-							         ^ self error: 'this protocol cannot write a '
-								           , aGossipMessage class name ] ] ].
-	^ STON toString: {
-			  self class formatVersion.
-			  gossiper cluster.
-			  kind asString.
-			  (aGossipMessage sender ifNotNil: [ :each | self wireEndpoint: each ]) }
-		  , parts
+	^ STON toString: aMessage
 ]
 
 { #category : 'decoding' }
@@ -163,6 +108,27 @@ GossipScuttlebuttProtocol >> endpointFrom: aString [
 		  address: (self addressFrom: (((aString copyFrom: 1 to: colon - 1)
 				     substrings: '.') collect: #asInteger) asByteArray)
 		  port: (aString copyFrom: colon + 1 to: aString size) asInteger
+]
+
+{ #category : 'decoding' }
+GossipScuttlebuttProtocol >> expectedSizeOfKind: aString [
+	"How many places a message of that kind has, head included; nil for a kind there is not."
+
+	aString = 'syn' ifTrue: [ ^ 5 ].
+	aString = 'ack' ifTrue: [ ^ 6 ].
+	aString = 'ack2' ifTrue: [ ^ 5 ].
+	^ nil
+]
+
+{ #category : 'encoding' }
+GossipScuttlebuttProtocol >> headOfKind: aString [
+	"The head of a message this image sends."
+
+	^ {
+		  self class formatVersion.
+		  gossiper cluster.
+		  aString.
+		  (self wireEndpoint: gossiper localEndpoint) }
 ]
 
 { #category : 'initialization' }
@@ -188,35 +154,83 @@ GossipScuttlebuttProtocol >> isPlainValue: anObject [
 	^ false
 ]
 
-{ #category : 'decoding' }
-GossipScuttlebuttProtocol >> messageFrom: anArray [
-	"The message a datagram says, as the objects the gossiper handles."
+{ #category : 'reading members' }
+GossipScuttlebuttProtocol >> knowsMember: aGossipEndpoint [
 
-	| kind sender |
-	kind := anArray at: 3.
-	sender := (anArray at: 4) ifNotNil: [ :each | self endpointFrom: each ].
-	kind = 'syn' ifTrue: [
-		^ self
-			  newSynMessageFrom: sender
-			  digests: (self digestsFrom: (anArray at: 5)) ].
-	kind = 'ack' ifTrue: [
-		^ GossipAckMessage new
-			  sender: sender;
-			  digests: (self digestsFrom: (anArray at: 5));
-			  delta: (self deltasFrom: (anArray at: 6));
-			  yourself ].
-	kind = 'ack2' ifTrue: [
-		^ GossipAck2Message new
-			  sender: sender;
-			  delta: (self deltasFrom: (anArray at: 5));
-			  yourself ].
+	table ifNil: [ ^ false ].
+	^ (table
+		   memberAt: (self wireEndpoint: aGossipEndpoint)
+		   ifAbsent: [ nil ]) notNil
+]
+
+{ #category : 'reading members' }
+GossipScuttlebuttProtocol >> lastSeenOfMember: aGossipEndpoint [
+
+	^ self table lastSeenOf: (self wireEndpoint: aGossipEndpoint)
+]
+
+{ #category : 'accessing' }
+GossipScuttlebuttProtocol >> localEndpointState [
+
+	^ self error:
+		  'this protocol keeps no GossipEndpointState; members are read through the readers of the gossiper'
+]
+
+{ #category : 'reading members' }
+GossipScuttlebuttProtocol >> memberEndpoints [
+
+	^ self table addresses collect: [ :each | self endpointFrom: each ]
+]
+
+{ #category : 'accessing' }
+GossipScuttlebuttProtocol >> ownValueOfKey: aString [
+
+	^ self table ownState
+		  valueOfKey: aString
+		  ifAbsent: [ KeyNotFound signal: 'state ' , aString printString , ' not found' ]
+]
+
+{ #category : 'decoding' }
+GossipScuttlebuttProtocol >> process: aMessage from: anEndpoint [
+	"A syn is answered, to where it names as its sender or, if it names none, to where
+	it came from. An ack is learned from and answered with an ack2, and an ack2 is
+	learned from."
+
+	| kind |
+	kind := aMessage at: 3.
+	kind = 'syn' ifTrue: [ ^ self processSyn: aMessage from: anEndpoint ].
+	kind = 'ack' ifTrue: [ ^ self processAck: aMessage ].
+	kind = 'ack2' ifTrue: [ ^ self table applyDeltas: (aMessage at: 5) ].
 	^ self error: 'unknown kind of message ' , kind printString
+]
+
+{ #category : 'decoding' }
+GossipScuttlebuttProtocol >> processAck: anArray [
+
+	| ack2 sender |
+	self table applyDeltas: (anArray at: 6).
+	ack2 := (self headOfKind: 'ack2')
+	        , { (self table answerAckDigests: (anArray at: 5)) }.
+	sender := (anArray at: 4) ifNil: [ ^ self ].
+	gossiper sendMessage: ack2 to: (self endpointFrom: sender)
+]
+
+{ #category : 'decoding' }
+GossipScuttlebuttProtocol >> processSyn: anArray from: anEndpoint [
+
+	| answer ack sender |
+	answer := self table answerSynDigests: (anArray at: 5).
+	ack := (self headOfKind: 'ack') , { answer first. answer second }.
+	sender := anArray at: 4.
+	sender
+		ifNil: [ gossiper reply: ack to: anEndpoint ]
+		ifNotNil: [ gossiper sendMessage: ack to: (self endpointFrom: sender) ]
 ]
 
 { #category : 'decoding' }
 GossipScuttlebuttProtocol >> receive: aString from: anEndpoint [
 
-	| array |
+	| array size |
 	(aString notEmpty and: [ aString first = $[ ]) ifFalse: [
 		^ self discard: 'it is not in the plain format' from: anEndpoint ].
 	array := STON fromString: aString.
@@ -232,7 +246,21 @@ GossipScuttlebuttProtocol >> receive: aString from: anEndpoint [
 			  discard: 'cluster ' , (array at: 2) printString , ' is not '
 				  , gossiper cluster printString
 			  from: anEndpoint ].
-	gossiper receivedMessage: (self messageFrom: array) from: anEndpoint
+	size := self expectedSizeOfKind: (array at: 3).
+	size ifNil: [
+		^ self error: 'unknown kind of message ' , (array at: 3) printString ].
+	array size = size ifFalse: [
+		^ self error: 'a message of kind ' , (array at: 3) , ' of ' , array size printString , ' places' ].
+	gossiper receivedMessage: array from: anEndpoint
+]
+
+{ #category : 'test support' }
+GossipScuttlebuttProtocol >> recordMember: aGossipEndpoint values: aDictionary seenAt: aDateAndTimeOrNil [
+
+	self table
+		recordMember: (self wireEndpoint: aGossipEndpoint)
+		values: aDictionary
+		seenAt: aDateAndTimeOrNil
 ]
 
 { #category : 'decoding' }
@@ -243,44 +271,74 @@ GossipScuttlebuttProtocol >> rememberedSenderLimit [
 	^ 256
 ]
 
-{ #category : 'encoding' }
-GossipScuttlebuttProtocol >> wireDeltaFor: aDelta of: anEndpoint [
+{ #category : 'gossiping' }
+GossipScuttlebuttProtocol >> restart [
 
-	| entries heartbeat |
-	heartbeat := aDelta heartbeatState.
-	entries := aDelta applicationStates associations
-		           sorted: [ :a :b | a value version <= b value version ].
+	table := nil
+]
+
+{ #category : 'gossiping' }
+GossipScuttlebuttProtocol >> synMessageFrom: aSenderOrNil [
+
 	^ {
-		  (self wireEndpoint: anEndpoint).
-		  heartbeat generation.
-		  heartbeat version.
-		  (entries collect: [ :each |
-			   self checkValue: each value value ofKey: each key.
-			   {
-				   each key.
-				   each value version.
-				   each value value } ]) asArray }
+		  self class formatVersion.
+		  gossiper cluster.
+		  'syn'.
+		  (aSenderOrNil ifNotNil: [ :each | self wireEndpoint: each ]).
+		  self table digests }
+]
+
+{ #category : 'accessing' }
+GossipScuttlebuttProtocol >> table [
+	"What this protocol keeps of the members: the model of its own."
+
+	^ table ifNil: [ table := GossipMemberTable for: gossiper ]
 ]
 
 { #category : 'encoding' }
-GossipScuttlebuttProtocol >> wireDeltasOf: aDictionary [
+GossipScuttlebuttProtocol >> trafficKindOf: aMessage [
 
-	^ (aDictionary associations collect: [ :each |
-		   self wireDeltaFor: each value of: each key ]) asArray
+	^ (aMessage at: 3) asSymbol
 ]
 
-{ #category : 'encoding' }
-GossipScuttlebuttProtocol >> wireDigestsOf: aCollection [
+{ #category : 'reading members' }
+GossipScuttlebuttProtocol >> valueOfKey: aString atMember: aGossipEndpoint ifAbsent: aBlock [
 
-	^ (aCollection collect: [ :each |
-		   {
-			   (self wireEndpoint: each endpoint).
-			   each generation.
-			   each version } ]) asArray
+	^ (self table
+		   memberAt: (self wireEndpoint: aGossipEndpoint)
+		   ifAbsent: [ ^ aBlock value ])
+		  valueOfKey: aString
+		  ifAbsent: aBlock
+]
+
+{ #category : 'reading members' }
+GossipScuttlebuttProtocol >> valuesWithKeyPrefix: aString atMember: aGossipEndpoint [
+
+	| values |
+	values := Dictionary new.
+	(self table
+		 memberAt: (self wireEndpoint: aGossipEndpoint)
+		 ifAbsent: [ ^ values ]) keysAndValuesDo: [ :key :value |
+		(key beginsWith: aString) ifTrue: [ values at: key put: value ] ].
+	^ values
+]
+
+{ #category : 'test support' }
+GossipScuttlebuttProtocol >> versionOfKey: aString atMember: aGossipEndpoint [
+
+	^ (self table
+		   memberAt: (self wireEndpoint: aGossipEndpoint)
+		   ifAbsent: [ ^ nil ]) versionOfKey: aString
 ]
 
 { #category : 'encoding' }
 GossipScuttlebuttProtocol >> wireEndpoint: anEndpoint [
 
 	^ anEndpoint printString
+]
+
+{ #category : 'gossiping' }
+GossipScuttlebuttProtocol >> writeOwnKey: aString value: anObject [
+
+	self table ownState setKey: aString value: anObject
 ]

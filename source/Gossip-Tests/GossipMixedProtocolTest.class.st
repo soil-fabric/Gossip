@@ -60,5 +60,5 @@ GossipMixedProtocolTest >> testTheNewImageDropsTheOldOnesDatagramsAndSaysItOnce 
 	lines := plain loggedLines select: [ :each |
 		         each includesSubstring: 'dropped a datagram' ].
 	self assert: lines size equals: 1.
-	self deny: (plain endpoints includesKey: legacy localEndpoint)
+	self deny: (plain knowsMember: legacy localEndpoint)
 ]

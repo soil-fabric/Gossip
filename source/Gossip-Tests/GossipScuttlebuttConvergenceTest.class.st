@@ -17,16 +17,13 @@ GossipScuttlebuttConvergenceTest >> protocolName [
 
 { #category : 'tests' }
 GossipScuttlebuttConvergenceTest >> testItIsSmallerOnTheWireThanTheOtherProtocol [
-	"The reason for the format. The same exchange, the same state, the two formats."
+	"The reason for the format. The same cluster, the same keys, the two protocols."
 
 	| plain old |
-	self roundsUntil: [ (self valueOf: 'service.base' at: b from: a) notNil ].
-	plain := (a encode: (a protocol
-			           newSynMessageFrom: a localEndpoint
-			           digests: a endpoints digests)) size.
-	old := (STON toString: (GossipSynMessage new
-			          sender: a localEndpoint;
-			          digests: a endpoints digests;
-			          yourself)) size.
-	self assert: plain < old
+	plain := GossipLoopbackNetwork clusterOf: 3 protocol: #scuttlebutt.
+	old := GossipLoopbackNetwork clusterOf: 3 protocol: #legacy.
+	{ plain. old } do: [ :each | each roundsTimes: 5 ].
+	self
+		assert: (plain sizesOfKind: #syn) first
+		< (old sizesOfKind: #syn) first
 ]

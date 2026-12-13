@@ -52,7 +52,9 @@ GossipSender >> sendMessage: aMessage toAdress: address port: port [
 		sendUDPData: string
 	 	toHost: address  
 		port: port.
-	self traffic recordSent: string size kind: aMessage trafficKind
+	self traffic
+		recordSent: string size
+		kind: (gossiper trafficKindOf: aMessage)
 ]
 
 { #category : 'accessing' }

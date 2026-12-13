@@ -121,6 +121,11 @@ Gossiper >> encode: aGossipMessage [
 
 { #category : 'accessing' }
 Gossiper >> endpoints [
+	"The model of the legacy protocol, which it holds for it (GossipEndpoints). The
+	scuttlebutt protocol has a model of its own and leaves this one empty; what is
+	read of the members is asked through #memberEndpoints and the readers beside it,
+	whichever protocol is spoken."
+
 	^ endpoints ifNil: [ 
 		endpoints := GossipEndpoints new
 			gossiper: self;
@@ -132,17 +137,21 @@ Gossiper >> generation [
 	^ generation 
 ]
 
+{ #category : 'private' }
+Gossiper >> forgetEndpoints [
+	"The model of the legacy protocol, thrown away: what a restart does to it."
+
+	endpoints := nil
+]
+
 { #category : 'as yet unclassified' }
 Gossiper >> gossip [
-	| message state |
-	state := self localEndpointState.
-	state increaseHeartbeat.
-	"This image is seen whenever it speaks, so the answer to 'when last seen' is
-	the same kind of answer for every member, its own entry included."
-	state seenAt: self clock now.
-	message := self protocol
-		newSynMessageFrom: self localEndpoint
-		digests: self endpoints digests.
+	| message |
+	"The protocol moves the heartbeat and stamps this image as seen: it is seen
+	whenever it speaks, so the answer to 'when last seen' is the same kind of answer
+	for every member, its own entry included."
+	self protocol beat.
+	message := self protocol synMessageFrom: self localEndpoint.
 	self randomNodes do: [ :endpoint |
 		self sendMessage: message to: endpoint ]
 ]
@@ -187,14 +196,10 @@ Gossiper >> localEndpoint [
 
 { #category : 'accessing' }
 Gossiper >> localEndpointState [
-	^ self endpoints
-		  endpointStateAt: self localEndpoint
-		  ifAbsentPut: [
-			  self log: 'this incarnation is generation ' , generation printString.
-			  GossipEndpointState new
-				  endpoint: self localEndpoint;
-				  generation: generation;
-				  yourself ]
+	"The state of this image in the model of the legacy protocol. A protocol with a
+	model of its own does not have one, and says so."
+
+	^ self protocol localEndpointState
 ]
 
 { #category : 'private' }
@@ -327,7 +332,7 @@ Gossiper >> randomNodes [
 		         each = self localEndpoint ].
 	candidates := Set new.
 	candidates
-		addAll: self endpoints keys;
+		addAll: self memberEndpoints;
 		addAll: seeds;
 		remove: self localEndpoint ifAbsent: [  ].
 	candidates isEmpty ifTrue: [ ^ #(  ) ].
@@ -349,7 +354,9 @@ Gossiper >> received: aString from: endpoint [
 
 { #category : 'as yet unclassified' }
 Gossiper >> receivedMessage: aMessage from: endpoint [
-	aMessage processIn: self from: endpoint
+	"What a message is, and so what is done with it, is the protocol's."
+
+	self protocol process: aMessage from: endpoint
 ]
 
 { #category : 'test support' }
@@ -380,7 +387,9 @@ Gossiper >> reply: aGossipMessage to: anEndpoint [
 	| string |
 	string := self encode: aGossipMessage.
 	self server send: string to: anEndpoint.
-	self traffic recordSent: string size kind: aGossipMessage trafficKind
+	self traffic
+		recordSent: string size
+		kind: (self trafficKindOf: aGossipMessage)
 ]
 
 { #category : 'not defined protocol' }
@@ -401,16 +410,15 @@ Gossiper >> restart [
 
 	That is all a restart is as far as the protocol is concerned. The others
 	recognise the higher generation and replace what they held rather than merging
-	it - GossipEndpointState>>processDigest:forMessage: asks for a complete refresh,
-	GossipEndpoints>>apply:to: does the replacing.
+	it, in either protocol.
 
 	The socket is not touched: whether this gossiper runs and where it listens is the
 	caller's business, and in a simulation there is no socket at all. Which is the
 	point of having this - a gossiper wired into a model cannot be swapped for a
 	fresh one the way a test holding two objects can."
 
-	endpoints := nil.
-	generation := self newGeneration
+	generation := self newGeneration.
+	self protocol restart
 ]
 
 { #category : 'accessing' }
@@ -478,14 +486,17 @@ Gossiper >> start [
 ]
 
 { #category : 'accessing' }
-Gossiper >> stateAt: aString [ 
-	^ (self localEndpointState applicationStateAt: aString) value
+Gossiper >> stateAt: aString [
+	"What this image says under that key. A key it has not written is an error."
+
+	^ self protocol ownValueOfKey: aString
 ]
 
 { #category : 'accessing' }
 Gossiper >> stateAt: key put: value [
+
 	self protocol checkValue: value ofKey: key.
-	self localEndpointState applicationStateAt: key put: value
+	self protocol writeOwnKey: key value: value
 ]
 
 { #category : 'accessing' }
@@ -509,6 +520,14 @@ Gossiper >> traffic [
 	by the one object its sender and its server count into."
 
 	^ traffic ifNil: [ traffic := GossipTraffic new ]
+]
+
+{ #category : 'encoding' }
+Gossiper >> trafficKindOf: aMessage [
+	"The kind a message is counted under in GossipTraffic: the protocol knows what a
+	message is."
+
+	^ self protocol trafficKindOf: aMessage
 ]
 
 { #category : 'accessing' }
