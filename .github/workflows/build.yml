@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        smalltalk: [ Pharo64-14, Pharo64-13, Pharo64-12  ]
+        smalltalk: [ Pharo64-14, Pharo64-13 ]
         include:
           - smalltalk: Pharo64-14
             allow-failure: true
