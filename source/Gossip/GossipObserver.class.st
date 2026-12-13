@@ -30,7 +30,7 @@ GossipObserver >> candidateNodes [
 	| candidates |
 	candidates := Set new.
 	candidates
-		addAll: self endpoints keys;
+		addAll: self memberEndpoints;
 		addAll: (self seedNodes ifNil: [ #(  ) ]);
 		remove: self localEndpoint ifAbsent: [  ].
 	^ candidates
@@ -46,9 +46,7 @@ GossipObserver >> gossip [
 	node ifNil: [ ^ self ].
 	answered := false.
 	self
-		sendMessage: (self protocol
-				 newSynMessageFrom: nil
-				 digests: self endpoints digests)
+		sendMessage: (self protocol synMessageFrom: nil)
 		to: node
 ]
 

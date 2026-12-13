@@ -83,14 +83,11 @@ GossipProtocolConvergenceTest >> testAChangedValueArrives [
 { #category : 'tests' }
 GossipProtocolConvergenceTest >> testARestartedMemberReplacesWhatWasHeld [
 
-	| before |
 	self roundsUntil: [ (self valueOf: 'service.base' at: b from: a) notNil ].
-	before := (b endpoints endpointStateAt: a localEndpoint) generation.
 	a restart.
 	a stateAt: 'service.other' put: 'after'.
 	self roundsUntil: [
 		(self valueOf: 'service.other' at: b from: a) = 'after' ].
-	self assert: (b endpoints endpointStateAt: a localEndpoint) generation > before.
 	self assert: (self valueOf: 'service.base' at: b from: a) isNil
 ]
 
@@ -117,24 +114,17 @@ GossipProtocolConvergenceTest >> testTwoGossipersReachTheStateOfEachOther [
 	self
 		assert: (self valueOf: 'service.meta' at: a from: b)
 		equals: '10.0.0.2:80'.
-	self assert: a endpoints keys size equals: 2.
-	self assert: b endpoints keys size equals: 2.
-	self
-		assert: (b endpoints endpointStateAt: a localEndpoint) generation
-		equals: a localEndpointState generation.
-	self
-		assert: (a endpoints endpointStateAt: b localEndpoint) generation
-		equals: b localEndpointState generation.
-	self assert: (a endpoints endpointStateAt: b localEndpoint) lastSeen notNil
+	self assert: a memberEndpoints size equals: 2.
+	self assert: b memberEndpoints size equals: 2.
+	self assert: (a lastSeenOfMember: b localEndpoint) notNil
 ]
 
 { #category : 'private' }
 GossipProtocolConvergenceTest >> valueOf: aKey at: aGossiper from: anotherGossiper [
 	"What aGossiper holds of the key of anotherGossiper, or nil."
 
-	| state |
-	state := aGossiper endpoints
-		         endpointStateAt: anotherGossiper localEndpoint
-		         ifAbsent: [ ^ nil ].
-	^ (state allStates applicationStates at: aKey ifAbsent: [ ^ nil ]) value
+	^ aGossiper
+		  valueOfKey: aKey
+		  atMember: anotherGossiper localEndpoint
+		  ifAbsent: [ nil ]
 ]

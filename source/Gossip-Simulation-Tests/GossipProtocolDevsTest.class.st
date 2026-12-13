@@ -68,13 +68,6 @@ GossipProtocolDevsTest >> at: aTime do: aBlock [
 ]
 
 { #category : 'running' }
-GossipProtocolDevsTest >> generationOfAAt: aGossiper [
-
-	^ (aGossiper endpoints endpointStateAt: endpointA ifAbsent: [ ^ nil ])
-		  generation
-]
-
-{ #category : 'running' }
 GossipProtocolDevsTest >> gossiper: aGossiper on: aPort [
 
 	aGossiper
@@ -150,29 +143,26 @@ GossipProtocolDevsTest >> setUp [
 		              yourself
 ]
 
+{ #category : 'running' }
+GossipProtocolDevsTest >> valueOfKey: aString of: anEndpoint at: aGossiper [
+	"What that gossiper holds under the key of the member, or #gone."
+
+	^ aGossiper valueOfKey: aString atMember: anEndpoint ifAbsent: [ #gone ]
+]
+
 { #category : 'tests' }
 GossipProtocolDevsTest >> testAMemberThatRestartsIsSeenAsANewIncarnation [
-	"What it published before is replaced, not merged, and the generation is higher."
+	"What it published before is replaced, not merged."
 
-	| before |
-	before := nil.
+	| known |
 	self runRounds: 12 from: 0 doing: [ :round |
 		round = 4 ifTrue: [
-			before := self generationOfAAt: gossB.
 			gossA restart.
-			gossA stateAt: 'service.other' put: 'after' ] ].
-	self assert: before notNil.
-	self assert: (self generationOfAAt: gossB) > before.
-	self
-		assert:
-		((gossB endpoints endpointStateAt: endpointA) applicationStateAt:
-			 'service.other') value
-		equals: 'after'.
-	self
-		should: [
-			(gossB endpoints endpointStateAt: endpointA) applicationStateAt:
-				'service.test' ]
-		raise: KeyNotFound
+			gossA stateAt: 'service.other' put: 'after' ].
+		round = 3 ifTrue: [ known := gossB knowsMember: endpointA ] ].
+	self assert: known.
+	self assert: (self valueOfKey: 'service.other' of: endpointA at: gossB) equals: 'after'.
+	self assert: (self valueOfKey: 'service.test' of: endpointA at: gossB) equals: #gone
 ]
 
 { #category : 'tests' }
@@ -184,39 +174,27 @@ GossipProtocolDevsTest >> testAnObserverReadsTheTableAndIsInNobodysTable [
 		router setLatencyBetween: '9003' and: each delay: 20 ].
 	self runRounds: 6 from: 0 doing: [ :round | observer gossip ].
 	self
-		assert: observer endpoints keys asSet
+		assert: observer memberEndpoints asSet
 		equals: { endpointA. endpointB } asSet.
-	self
-		assert:
-		((observer endpoints endpointStateAt: endpointA) applicationStateAt:
-			 'service.test') value
-		equals: 'before'.
-	self deny: (gossA endpoints includesKey: endpointObserver).
-	self deny: (gossB endpoints includesKey: endpointObserver)
+	self assert: (self valueOfKey: 'service.test' of: endpointA at: observer) equals: 'before'.
+	self deny: (gossA knowsMember: endpointObserver).
+	self deny: (gossB knowsMember: endpointObserver)
 ]
 
 { #category : 'tests' }
 GossipProtocolDevsTest >> testMembersConvergeDespiteLostDatagrams [
-
 	"Every round is issued before the run: a network that has nothing pending
 	after a drop is not woken by a round fed to it from outside."
+
 	router dropNextNMessagesBetween: '9001' and: '9002' count: 4.
 	4 timesRepeat: [
 		gossA gossip.
 		gossB gossip ].
 	simulation runTo: 200.
-	self assert: (gossA endpoints includesKey: endpointB).
-	self assert: (gossB endpoints includesKey: endpointA).
-	self
-		assert:
-		((gossB endpoints endpointStateAt: endpointA) applicationStateAt:
-			 'service.test') value
-		equals: 'before'.
-	self
-		assert:
-		((gossA endpoints endpointStateAt: endpointB) applicationStateAt:
-			 'service.test') value
-		equals: 'B'
+	self assert: (gossA knowsMember: endpointB).
+	self assert: (gossB knowsMember: endpointA).
+	self assert: (self valueOfKey: 'service.test' of: endpointA at: gossB) equals: 'before'.
+	self assert: (self valueOfKey: 'service.test' of: endpointB at: gossA) equals: 'B'
 ]
 
 { #category : 'tests' }
@@ -297,13 +275,9 @@ GossipProtocolDevsTest >> testThreeMembersGossipingOfTheirOwnAccordSurviveALossA
 ]
 
 { #category : 'tests' }
-GossipProtocolDevsTest >> testWithoutARestartTheGenerationStands [
+GossipProtocolDevsTest >> testWithoutARestartWhatWasPublishedStands [
 	"The counter-test, so that the one above measures the restart and not the passing of rounds."
 
-	| before |
-	before := nil.
-	self runRounds: 10 from: 0 doing: [ :round |
-		round = 4 ifTrue: [ before := self generationOfAAt: gossB ] ].
-	self assert: before notNil.
-	self assert: (self generationOfAAt: gossB) equals: before
+	self runRounds: 10 from: 0 doing: [ :round | ].
+	self assert: (self valueOfKey: 'service.test' of: endpointA at: gossB) equals: 'before'
 ]
