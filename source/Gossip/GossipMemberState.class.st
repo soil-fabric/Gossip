@@ -5,7 +5,7 @@ The heartbeat and the versions of the keys are two counters. A key is written wi
 
 For the member that this is the source of every number; for a copy of another member it is the mirror of what that one told, and it moves along with what arrives and never back. When this member last was seen is local knowledge and never travels. Addresses are Strings, 'a.b.c.d:port', which is what the table of members is keyed by: one kind of key whatever kind of address a gossiper has.
 
-The keys are held as arrays of version and value, so that nothing here is an object another image would have to know the class of.
+The keys are held as arrays of version and value, so that nothing here is an object another image would have to know the class of. A value is held as a tree of its own (GossipMemberState class>>treeCopyOf:), whatever the caller or the datagram did with the objects in it.
 "
 Class {
 	#name : 'GossipMemberState',
@@ -30,6 +30,21 @@ GossipMemberState class >> address: aString generation: anInteger [
 		  address: aString;
 		  generation: anInteger;
 		  yourself
+]
+
+{ #category : 'copying' }
+GossipMemberState class >> treeCopyOf: aValue [
+	"The value with every Array and Dictionary in it made anew. STON writes an Array or a Dictionary that is twice in what it writes the second time as a reference to the first, which is shorter than the text of an Array and not a function of it alone; a value that is a tree, with no object in it twice and none that another value has, has the text its parts have (GossipPacker). What is no Array and no Dictionary is not written as a reference and stays."
+
+	aValue class == Array ifTrue: [
+		^ aValue collect: [ :each | self treeCopyOf: each ] ].
+	aValue class == Dictionary ifTrue: [
+		| copy |
+		copy := Dictionary new.
+		aValue keysAndValuesDo: [ :key :value |
+			copy at: (self treeCopyOf: key) put: (self treeCopyOf: value) ].
+		^ copy ].
+	^ aValue
 ]
 
 { #category : 'accessing' }
@@ -196,7 +211,7 @@ GossipMemberState >> setKey: aString value: anObject [
 	| version |
 	version := maxVersion + 1.
 	maxVersion := version.
-	entries at: aString put: { version. anObject }.
+	entries at: aString put: { version. (self class treeCopyOf: anObject) }.
 	^ version
 ]
 
@@ -204,7 +219,7 @@ GossipMemberState >> setKey: aString value: anObject [
 GossipMemberState >> setKey: aString value: anObject version: aVersion [
 	"What arrived: the key with the version its member gave it."
 
-	entries at: aString put: { aVersion. anObject }
+	entries at: aString put: { aVersion. (self class treeCopyOf: anObject) }
 ]
 
 { #category : 'reading' }

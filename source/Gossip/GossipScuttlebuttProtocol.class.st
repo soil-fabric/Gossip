@@ -43,6 +43,20 @@ GossipScuttlebuttProtocol class >> protocolName [
 	^ #scuttlebutt
 ]
 
+{ #category : 'accessing' }
+GossipScuttlebuttProtocol class >> widestEndpointText [
+	"The longest an endpoint can be written: four numbers of three digits and a port of five."
+
+	^ '255.255.255.255:65535'
+]
+
+{ #category : 'accessing' }
+GossipScuttlebuttProtocol class >> widestHeartbeat [
+	"A heartbeat of ten digits, which a member that beats once a second reaches after three hundred years."
+
+	^ 9999999999
+]
+
 { #category : 'testing' }
 GossipScuttlebuttProtocol >> acceptsListValues [
 
@@ -68,11 +82,20 @@ GossipScuttlebuttProtocol >> beat [
 
 { #category : 'accessing' }
 GossipScuttlebuttProtocol >> checkValue: aValue ofKey: aKey [
+	"Plain data, and small enough that a datagram of the budget can carry the entry: a member whose first entry a datagram can not take is left out of every datagram, so the entry is refused here, where its writer can see it."
 
+	| size |
 	(self isPlainValue: aValue) ifFalse: [
 		self error: 'the value of ' , aKey printString , ' is a '
 			, aValue class name
-			, ', and this protocol carries plain data only: a String, an Integer, a Boolean, nil, an Array or a Dictionary of these' ]
+			, ', and this protocol carries plain data only: a String, an Integer, a Boolean, nil, an Array or a Dictionary of these' ].
+	size := self sizeOfAckCarryingKey: aKey value: aValue.
+	size > gossiper budget ifTrue: [
+		^ GossipEntryTooLarge new
+			  key: aKey;
+			  size: size;
+			  budget: gossiper budget;
+			  signal ]
 ]
 
 { #category : 'decoding' }
@@ -275,6 +298,30 @@ GossipScuttlebuttProtocol >> rememberedSenderLimit [
 GossipScuttlebuttProtocol >> restart [
 
 	table := nil
+]
+
+{ #category : 'accessing' }
+GossipScuttlebuttProtocol >> sizeOfAckCarryingKey: aKey value: aValue [
+	"The size of the smallest ack that can carry an entry of this image: the head, no digests and one node delta with only that entry. What is not known when the entry is written is taken as large as it can come to be, because the entry travels on in the ack of any member, which has an endpoint of its own, and the numbers grow: the endpoints are the widest there are, the heartbeat has ten digits, and the three versions of the delta have the width of the version of the entry. The generation is this image's."
+
+	| member version delta |
+	member := table ifNotNil: [ table memberAt: table ownAddress ifAbsent: [ nil ] ].
+	version := member ifNil: [ 1 ] ifNotNil: [ member maxVersion + 1 ].
+	delta := {
+		         self class widestEndpointText.
+		         gossiper generation.
+		         self class widestHeartbeat.
+		         version.
+		         version.
+		         version.
+		         { { aKey. version. aValue } } }.
+	^ GossipPacker sizeOf: {
+			  self class formatVersion.
+			  gossiper cluster.
+			  'ack'.
+			  self class widestEndpointText.
+			  #(  ).
+			  { delta } }
 ]
 
 { #category : 'gossiping' }

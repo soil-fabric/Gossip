@@ -13,7 +13,8 @@ Class {
 		'clock',
 		'traffic',
 		'protocol',
-		'cluster'
+		'cluster',
+		'budget'
 	],
 	#classInstVars : [
 		'instance'
@@ -57,6 +58,22 @@ Gossiper >> assertListValuesAreSupported [
 ]
 
 { #category : 'accessing' }
+Gossiper >> budget [
+	"How many bytes the text of one datagram may have, head included. A cluster has
+	one budget: a member that packs for a smaller one than the others leaves an
+	entry hanging at the one that has to read it, so it is no key of the
+	configuration. Only the scuttlebutt protocol keeps to it."
+
+	^ budget ifNil: [ self defaultBudget ]
+]
+
+{ #category : 'accessing' }
+Gossiper >> budget: anInteger [
+
+	budget := anInteger
+]
+
+{ #category : 'accessing' }
 Gossiper >> clock [
 	"Where this image reads the time for 'last seen'. In production the class
 	DateAndTime itself, which already understands now; a test or a simulation puts
@@ -85,6 +102,14 @@ Gossiper >> cluster: aString [
 	aString isString ifFalse: [
 		^ self error: 'a cluster is named by a String, not ' , aString printString ].
 	cluster := aString
+]
+
+{ #category : 'accessing' }
+Gossiper >> defaultBudget [
+	"Under the 1280 bytes of the Nebula overlay (the oversize threshold), with room
+	for the headers of IP and UDP."
+
+	^ 1200
 ]
 
 { #category : 'accessing' }
