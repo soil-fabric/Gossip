@@ -15,7 +15,7 @@ The first four places are the head and stay as they are whatever comes after. Th
 A later field is added at the end of a digest or a delta, and a part that is new after the existing ones, so that no place of the head moves. No stage speaks this protocol yet, which is why the format may change without a new format version until one does.
 
 A datagram has a budget (Gossiper>>budget, 1200 bytes unless set): the length of the text of every message, head included, is counted exactly while it is put together (GossipPacker) and is never over it, whatever the cluster holds.
- - A syn names this image's own digest and then as many of the others as fit, drawn each time, and says in its last place, held, how many members this image holds. When that is the number of digests the syn is complete; a member that a complete syn does not mention is one its sender does not know, and the answer carries it from the start. A syn that names fewer is incomplete, and a member it does not mention is left alone: it may be known to the sender and only not drawn. A digest of a member that the receiver does not know is asked for in either case.
+ - A syn names this image's own digest and then as many of the others as fit, drawn each time, and says in its last place, held, how many members this image holds. When that is the number of digests the syn is complete; a member that a complete syn does not mention is one its sender does not know, and the answer carries it from the start. A syn that names fewer is incomplete, and a member it does not mention is left alone: it may be known to the sender and only not drawn. A digest of a member that the receiver does not know is asked for in either case. The syn of an observer, which names no sender, is always taken as complete whatever its last place says: an observer is in no table and hears no syns, so nobody else would ever tell it of a member it did not name, and everything it leaves out is sent from the start, over several rounds as for any newcomer.
  - An ack takes the requests first but no more than half of the budget while deltas are owed, then the deltas; an ack2 takes deltas. The deltas are packed in the order of what the other side lacks, those it does not know first, and a delta that does not fit is cut after its last entry that does, with the version of that entry as its maxVersion. A member whose first entry does not fit is left out and the next is tried. What is left out is asked for again, by the next syn.
  - A key whose entry would not fit the smallest ack that can carry it is refused when it is written (GossipEntryTooLarge).
 
@@ -257,9 +257,10 @@ GossipScuttlebuttProtocol >> processSyn: anArray from: anEndpoint [
 		          head: (self headOfKind: 'ack')
 		          parts: 2
 		          tail: #(  ).
+	"An observer names no sender and holds no table of its own to name: what its syn does not mention is what it lacks, whatever the last place says."
 	self table
 		packAnswerToSynDigests: digests
-		complete: digests size = (anArray at: 6)
+		complete: ((anArray at: 4) isNil or: [ digests size = (anArray at: 6) ])
 		with: packer.
 	ack := packer message.
 	sender := anArray at: 4.

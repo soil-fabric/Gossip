@@ -45,6 +45,23 @@ GossipLoopbackNetwork >> addGossiperNumber: anIndex protocol: aName [
 	^ gossiper
 ]
 
+{ #category : 'adding' }
+GossipLoopbackNetwork >> addObserverNumber: anIndex protocol: aName seeds: aCollection [
+	"An observer on the network: it takes its rounds with the others and is answered where its syn came from, but it is in no table and not a member."
+
+	| observer |
+	observer := GossipLoopbackObserver new
+		            network: self;
+		            address: { 10. 0. 1. anIndex } asByteArray;
+		            port: 5000 + anIndex;
+		            protocolName: aName;
+		            cluster: 'alpha';
+		            seedNodes: aCollection;
+		            yourself.
+	gossipers at: observer localEndpoint put: observer.
+	^ observer
+]
+
 { #category : 'accessing' }
 GossipLoopbackNetwork >> datagrams [
 	"Everything sent since the last #forgetDatagrams, as arrays of kind, size and text."
