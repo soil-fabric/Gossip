@@ -235,6 +235,29 @@ GossipPackerTest >> testTheSizeOfADictionaryIsTheSizeOfItsKeysAndValues [
 ]
 
 { #category : 'tests' }
+GossipPackerTest >> testTheSizeOfAStringIsTheLengthOfItsTextForEveryCharacter [
+	"Counted without writing for the printable ones and written for the rest: either way what the writer makes, alone and among others, for every character up to beyond Latin-1."
+
+	0 to: 300 do: [ :code | | string |
+		string := String
+			          with: $a
+			          with: (Character value: code)
+			          with: $z.
+		self
+			assert: (GossipPacker sizeOf: string)
+			equals: (STON toString: string) size.
+		self
+			assert: (GossipPacker sizeOf: (String with: (Character value: code)))
+			equals: (STON toString: (String with: (Character value: code))) size ].
+	self
+		assert: (GossipPacker sizeOf: (WideString with: (Character value: 8364)))
+		equals: (STON toString: (WideString with: (Character value: 8364))) size.
+	self
+		assert: (GossipPacker sizeOf: 'it''s a \ back')
+		equals: (STON toString: 'it''s a \ back') size
+]
+
+{ #category : 'tests' }
 GossipPackerTest >> testTheSizeOfAnArrayIsTheSizeOfItsElementsAndTheirCommas [
 
 	self assert: (GossipPacker sizeOf: #(  )) equals: 2.
@@ -244,6 +267,19 @@ GossipPackerTest >> testTheSizeOfAnArrayIsTheSizeOfItsElementsAndTheirCommas [
 	self
 		assert: (GossipPacker sizeOf: { 'ab'. nil. #(  ) })
 		equals: 2 + 4 + 3 + 2 + 2
+]
+
+{ #category : 'tests' }
+GossipPackerTest >> testTheSizeOfAnIntegerIsTheLengthOfItsTextAtEveryEdge [
+
+	#( 0 1 9 10 11 99 100 999 1000 99999 100000 1073741823 1073741824 4611686018427387903 4611686018427387904 )
+		do: [ :each |
+			self
+				assert: (GossipPacker sizeOf: each)
+				equals: (STON toString: each) size.
+			self
+				assert: (GossipPacker sizeOf: each negated)
+				equals: (STON toString: each negated) size ]
 ]
 
 { #category : 'tests' }

@@ -45,6 +45,23 @@ GossipLoopbackNetwork >> addGossiperNumber: anIndex protocol: aName [
 	^ gossiper
 ]
 
+{ #category : 'adding' }
+GossipLoopbackNetwork >> addObserverNumber: anIndex protocol: aName seeds: aCollection [
+	"An observer on the network: it takes its rounds with the others and is answered where its syn came from, but it is in no table and not a member."
+
+	| observer |
+	observer := GossipLoopbackObserver new
+		            network: self;
+		            address: { 10. 0. 1. anIndex } asByteArray;
+		            port: 5000 + anIndex;
+		            protocolName: aName;
+		            cluster: 'alpha';
+		            seedNodes: aCollection;
+		            yourself.
+	gossipers at: observer localEndpoint put: observer.
+	^ observer
+]
+
 { #category : 'accessing' }
 GossipLoopbackNetwork >> datagrams [
 	"Everything sent since the last #forgetDatagrams, as arrays of kind, size and text."
@@ -91,10 +108,24 @@ GossipLoopbackNetwork >> initialize [
 ]
 
 { #category : 'accessing' }
+GossipLoopbackNetwork >> kindInPlainFormat: aString [
+	"The third place of the plain format, read from the head of the text without reading the rest: after the version and the cluster, which is a quoted string that may hold an escaped quote, comes the kind as a quoted string."
+
+	| index start |
+	index := (aString indexOf: $,) + 2.
+	[ (aString at: index) = $' ] whileFalse: [
+		(aString at: index) = $\ ifTrue: [ index := index + 1 ].
+		index := index + 1 ].
+	start := index + 3.
+	^ (aString copyFrom: start to: (aString indexOf: $' startingAt: start) - 1)
+		  asSymbol
+]
+
+{ #category : 'accessing' }
 GossipLoopbackNetwork >> kindOf: aString [
 	"What a datagram is, read from its text: the third place of the plain format, or the class name the other format starts with."
 
-	aString first = $[ ifTrue: [ ^ ((STON fromString: aString) at: 3) asSymbol ].
+	aString first = $[ ifTrue: [ ^ self kindInPlainFormat: aString ].
 	(aString beginsWith: 'GossipSynMessage') ifTrue: [ ^ #syn ].
 	(aString beginsWith: 'GossipAckMessage') ifTrue: [ ^ #ack ].
 	(aString beginsWith: 'GossipAck2Message') ifTrue: [ ^ #ack2 ].
