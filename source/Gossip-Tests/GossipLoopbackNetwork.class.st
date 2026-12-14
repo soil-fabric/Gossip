@@ -10,7 +10,8 @@ Class {
 		'gossipers',
 		'pending',
 		'datagrams',
-		'cutOff'
+		'cutOff',
+		'aliases'
 	],
 	#category : 'Gossip-Tests',
 	#package : 'Gossip-Tests'
@@ -29,13 +30,30 @@ GossipLoopbackNetwork class >> clusterOf: aCount protocol: aName [
 ]
 
 { #category : 'adding' }
+GossipLoopbackNetwork >> addAlias: anEndpoint for: aGossiper [
+	"A second address under which that gossiper is reached, as a host with two names or a port mapping would have it. It is looked up by the bytes and the port of the endpoint, whatever kind of address it holds, as a datagram is addressed."
+
+	aliases at: anEndpoint printString put: aGossiper
+]
+
+{ #category : 'adding' }
 GossipLoopbackNetwork >> addGossiperNumber: anIndex protocol: aName [
+
+	^ self
+		  addGossiperNumber: anIndex
+		  protocol: aName
+		  address: { 10. 0. 0. anIndex } asByteArray
+		  port: 4000 + anIndex
+]
+
+{ #category : 'adding' }
+GossipLoopbackNetwork >> addGossiperNumber: anIndex protocol: aName address: anAddress port: aPort [
 
 	| gossiper |
 	gossiper := GossipLoopbackGossiper new
 		            network: self;
-		            address: { 10. 0. 0. anIndex } asByteArray;
-		            port: 4000 + anIndex;
+		            address: anAddress;
+		            port: aPort;
 		            protocolName: aName;
 		            cluster: 'alpha';
 		            yourself.
@@ -90,7 +108,10 @@ GossipLoopbackNetwork >> deliverAll [
 	[ pending isEmpty ] whileFalse: [
 		| each |
 		each := pending removeFirst.
-		gossipers at: (each at: 2) ifPresent: [ :gossiper |
+		(gossipers
+			 at: (each at: 2)
+			 ifAbsent: [ aliases at: (each at: 2) printString ifAbsent: [ nil ] ])
+			ifNotNil: [ :gossiper |
 			gossiper received: (each at: 3) from: (each at: 1) ] ]
 ]
 
@@ -117,6 +138,7 @@ GossipLoopbackNetwork >> initialize [
 
 	super initialize.
 	gossipers := Dictionary new.
+	aliases := Dictionary new.
 	pending := OrderedCollection new.
 	datagrams := OrderedCollection new.
 	cutOff := Set new
