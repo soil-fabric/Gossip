@@ -3,7 +3,9 @@ What one gossiper holds of one member of the cluster, in the model of the scuttl
 
 The heartbeat and the versions of the keys are two counters. A key is written with the next version, and the highest version is where the keys of this member stand; the heartbeat moves whenever the member speaks and says nothing about its keys. That is what lets a cluster at rest exchange digests and nothing else: the heartbeats differ every round, the keys do not.
 
-For the member that this is the source of every number; for a copy of another member it is the mirror of what that one told, and it moves along with what arrives and never back. When this member last was seen is local knowledge and never travels. Addresses are Strings, 'a.b.c.d:port', which is what the table of members is keyed by: one kind of key whatever kind of address a gossiper has.
+For the member that this is the source of every number; for a copy of another member it is the mirror of what that one told, and it moves along with what arrives. It goes back only when the copy is started over, by a delta that begins at 0 and carries a mark above what the copy has (#discardEntries): a delta that was cut leaves the copy for a while behind where it stood, which is right, and the next rounds bring it up again. When this member last was seen is local knowledge and never travels. Addresses are Strings, 'a.b.c.d:port', which is what the table of members is keyed by: one kind of key whatever kind of address a gossiper has.
+
+A key that was deleted leaves a tombstone beside the entries: the version the deletion has and the moment this image learned of it, by its own clock, which never travels. The readers do not see a tombstone, so a deleted key is one that is not there; nil is a value like any other. What the others are sent is the entries and the tombstones together in the order of their version (#entriesAfter:), a tombstone as [ key, version ] and an entry as [ key, version, value ]. A tombstone is kept until a grace period has gone by, and then cleared away (#clearTombstonesOlderThan:), which raises the lastGcVersion to the highest version cleared: whoever stands behind that mark has missed deletions that are not there to be told any more and is started over. Setting a key takes its tombstone away, and deleting takes the entry.
 
 The keys are held as arrays of version and value, so that nothing here is an object another image would have to know the class of. A value is held as a tree of its own (GossipMemberState class>>treeCopyOf:), whatever the caller or the datagram did with the objects in it.
 "
@@ -17,6 +19,7 @@ Class {
 		'maxVersion',
 		'lastGcVersion',
 		'entries',
+		'tombstones',
 		'lastSeen'
 	],
 	#category : 'Gossip',
@@ -75,6 +78,34 @@ GossipMemberState >> catchHeartbeatUpTo: anInteger [
 	^ true
 ]
 
+{ #category : 'clearing' }
+GossipMemberState >> clearTombstonesOlderThan: aDateAndTime [
+	"The tombstones that this image learned of before that moment are cleared away, and so is every tombstone below the highest version among them, so that what is left stands above the mark. The lastGcVersion is raised to that version; the maxVersion stays, it is a counter and does not hang on what is held. Answers how many were cleared."
+
+	| highest cleared |
+	highest := 0.
+	tombstones valuesDo: [ :each |
+		each second < aDateAndTime ifTrue: [ highest := highest max: each first ] ].
+	highest = 0 ifTrue: [ ^ 0 ].
+	cleared := tombstones size.
+	tombstones := tombstones reject: [ :each | each first <= highest ].
+	self raiseLastGcVersionTo: highest.
+	^ cleared - tombstones size
+]
+
+{ #category : 'writing' }
+GossipMemberState >> deleteKey: aString at: aDateAndTime [
+	"A deletion at the source: the key goes, and a tombstone stands at the next version with this moment. Answers that version, or nil if the key is not there - nothing is deleted then, and no version is counted for it."
+
+	| version |
+	(entries includesKey: aString) ifFalse: [ ^ nil ].
+	version := maxVersion + 1.
+	maxVersion := version.
+	entries removeKey: aString.
+	tombstones at: aString put: { version. aDateAndTime }.
+	^ version
+]
+
 { #category : 'reading' }
 GossipMemberState >> deltaAfter: aVersion [
 	"What a reader who stands at aVersion lacks of this member, as plain data:
@@ -107,18 +138,28 @@ GossipMemberState >> discardEntries [
 	"A copy that has to start over: what the member has cleared away is gone from it, and so is what this copy held of that."
 
 	entries := Dictionary new.
+	tombstones := Dictionary new.
 	maxVersion := 0
 ]
 
 { #category : 'reading' }
 GossipMemberState >> entriesAfter: aVersion [
+	"The entries and the tombstones above that version in the order of their version: [ key, version, value ] for what is set and [ key, version ] for what was deleted."
 
-	^ ((entries associations select: [ :each | each value first > aVersion ])
-		   sorted: [ :a :b | a value first <= b value first ]) collect: [ :each |
-		  {
-			  each key.
-			  each value first.
-			  each value second } ]
+	| found |
+	found := OrderedCollection new.
+	entries keysAndValuesDo: [ :key :each |
+		each first > aVersion ifTrue: [
+			found add: {
+					key.
+					each first.
+					each second } ] ].
+	tombstones keysAndValuesDo: [ :key :each |
+		each first > aVersion ifTrue: [
+			found add: {
+					key.
+					each first } ] ].
+	^ (found sorted: [ :x :y | (x at: 2) <= (y at: 2) ]) asArray
 ]
 
 { #category : 'accessing' }
@@ -131,6 +172,12 @@ GossipMemberState >> generation [
 GossipMemberState >> generation: anInteger [
 
 	generation := anInteger
+]
+
+{ #category : 'reading' }
+GossipMemberState >> hasTombstoneFor: aString [
+
+	^ tombstones includesKey: aString
 ]
 
 { #category : 'accessing' }
@@ -147,7 +194,8 @@ GossipMemberState >> initialize [
 	heartbeat := 0.
 	maxVersion := 0.
 	lastGcVersion := 0.
-	entries := Dictionary new
+	entries := Dictionary new.
+	tombstones := Dictionary new
 ]
 
 { #category : 'reading' }
@@ -177,9 +225,16 @@ GossipMemberState >> maxVersion [
 
 { #category : 'reading' }
 GossipMemberState >> numberOfEntriesAfter: aVersion [
-	"How many entries a reader who stands at that version lacks."
+	"How many entries a reader who stands at that version lacks, the tombstones among them: what is behind is behind."
 
-	^ entries count: [ :each | each first > aVersion ]
+	^ (entries count: [ :each | each first > aVersion ])
+	  + (tombstones count: [ :each | each first > aVersion ])
+]
+
+{ #category : 'reading' }
+GossipMemberState >> numberOfTombstones [
+
+	^ tombstones size
 ]
 
 { #category : 'printing' }
@@ -205,6 +260,19 @@ GossipMemberState >> raiseMaxVersionTo: anInteger [
 	maxVersion := maxVersion max: anInteger
 ]
 
+{ #category : 'applying' }
+GossipMemberState >> removeKey: aString version: aVersion at: aDateAndTime [
+	"What arrived: the key was deleted at that version. The entry goes, if there is one, and a tombstone is kept, stamped with this moment, unless the version is not above the mark: whoever sent it had not yet cleared it away, and here it would be one that is never cleared. Answers whether the key was held."
+
+	| held |
+	held := entries includesKey: aString.
+	entries removeKey: aString ifAbsent: [  ].
+	aVersion > lastGcVersion
+		ifTrue: [ tombstones at: aString put: { aVersion. aDateAndTime } ]
+		ifFalse: [ tombstones removeKey: aString ifAbsent: [  ] ].
+	^ held
+]
+
 { #category : 'accessing' }
 GossipMemberState >> seenAt: aDateAndTimeOrNil [
 
@@ -218,6 +286,7 @@ GossipMemberState >> setKey: aString value: anObject [
 	| version |
 	version := maxVersion + 1.
 	maxVersion := version.
+	tombstones removeKey: aString ifAbsent: [  ].
 	entries at: aString put: { version. (self class treeCopyOf: anObject) }.
 	^ version
 ]
@@ -226,7 +295,14 @@ GossipMemberState >> setKey: aString value: anObject [
 GossipMemberState >> setKey: aString value: anObject version: aVersion [
 	"What arrived: the key with the version its member gave it."
 
+	tombstones removeKey: aString ifAbsent: [  ].
 	entries at: aString put: { aVersion. (self class treeCopyOf: anObject) }
+]
+
+{ #category : 'reading' }
+GossipMemberState >> tombstoneKeys [
+
+	^ tombstones keys
 ]
 
 { #category : 'reading' }
@@ -240,4 +316,11 @@ GossipMemberState >> versionOfKey: aString [
 	"Nil for a key that is not held."
 
 	^ (entries at: aString ifAbsent: [ ^ nil ]) first
+]
+
+{ #category : 'reading' }
+GossipMemberState >> versionOfTombstone: aString [
+	"Nil for a key that has no tombstone."
+
+	^ (tombstones at: aString ifAbsent: [ ^ nil ]) first
 ]

@@ -10,7 +10,7 @@ The first four places are the head and stay as they are whatever comes after. Th
     ack2   [ ..., deltas ]
     digest [ endpoint, generation, heartbeat, maxVersion, lastGcVersion ]
     delta  [ endpoint, generation, heartbeat, fromVersionExcluded, maxVersion, lastGcVersion, entries ]
-    entry  [ key, version, value ]
+    entry  [ key, version, value ] for a key that is set, [ key, version ] for a key that was deleted (a tombstone)
 
 A later field is added at the end of a digest or a delta, and a part that is new after the existing ones, so that no place of the head moves. No stage speaks this protocol yet, which is why the format may change without a new format version until one does.
 
@@ -101,6 +101,12 @@ GossipScuttlebuttProtocol >> checkValue: aValue ofKey: aKey [
 			  size: size;
 			  budget: gossiper budget;
 			  signal ]
+]
+
+{ #category : 'gossiping' }
+GossipScuttlebuttProtocol >> clearTombstones [
+
+	^ self table clearTombstones
 ]
 
 { #category : 'decoding' }

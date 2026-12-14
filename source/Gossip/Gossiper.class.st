@@ -15,7 +15,8 @@ Class {
 		'protocol',
 		'cluster',
 		'budget',
-		'random'
+		'random',
+		'tombstoneGracePeriod'
 	],
 	#classInstVars : [
 		'instance'
@@ -111,6 +112,13 @@ Gossiper >> defaultBudget [
 	for the headers of IP and UDP."
 
 	^ 1200
+]
+
+{ #category : 'accessing' }
+Gossiper >> defaultTombstoneGracePeriod [
+	"How long a deletion is kept, as chitchat has it. It decides how much room tombstones take and how far behind a member may fall before it is sent the whole state of another instead of the rest; it does not decide whether a deleted key can come back, so images of one cluster may have different periods."
+
+	^ 15 minutes
 ]
 
 { #category : 'accessing' }
@@ -529,6 +537,19 @@ Gossiper >> stateAt: aString [
 	"What this image says under that key. A key it has not written is an error."
 
 	^ self protocol ownValueOfKey: aString
+]
+
+{ #category : 'accessing' }
+Gossiper >> tombstoneGracePeriod [
+	"A Duration, by this image's own clock."
+
+	^ tombstoneGracePeriod ifNil: [ self defaultTombstoneGracePeriod ]
+]
+
+{ #category : 'accessing' }
+Gossiper >> tombstoneGracePeriod: aDuration [
+
+	tombstoneGracePeriod := aDuration
 ]
 
 { #category : 'accessing' }
