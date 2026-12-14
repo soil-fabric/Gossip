@@ -31,6 +31,12 @@ GossipLegacyProtocol >> beat [
 	state seenAt: gossiper clock now
 ]
 
+{ #category : 'testing' }
+GossipLegacyProtocol >> canRemoveKeys [
+
+	^ false
+]
+
 { #category : 'encoding' }
 GossipLegacyProtocol >> encode: aGossipMessage [
 
@@ -116,6 +122,12 @@ GossipLegacyProtocol >> recordMember: aGossipEndpoint values: aDictionary seenAt
 	aDictionary keysAndValuesDo: [ :key :value |
 		state applicationStateAt: key put: value ].
 	aDateAndTimeOrNil ifNotNil: [ state seenAt: aDateAndTimeOrNil ]
+]
+
+{ #category : 'gossiping' }
+GossipLegacyProtocol >> removeOwnKey: aString [
+
+	^ self error: 'the protocol legacy cannot delete a key'
 ]
 
 { #category : 'gossiping' }

@@ -5,7 +5,7 @@ A gossiper keeps the transport (the socket, the simulated network), the loop, th
 
 The protocol owns the model of the members and the comparison that keeps it level with the others. The legacy protocol works on the objects of the first model, which the gossiper holds for it (Gossiper>>endpoints) and which are its messages as well; the scuttlebutt protocol works on plain arrays, and its messages are arrays. A message is whatever the protocol makes of a datagram or builds for one: the gossiper hands it from the one to the other (#receive:from:, #process:from:, #encode:) and never looks into it.
 
-What Rhizome reads is asked of the gossiper (Gossiper>>memberEndpoints and the other readers), which asks the protocol, so that the answers are the same whichever is spoken. What is written of this image's own state goes through #writeOwnKey:value: and #beat, and what the test writer leaves behind through #recordMember:values:seenAt:.
+What Rhizome reads is asked of the gossiper (Gossiper>>memberEndpoints and the other readers), which asks the protocol, so that the answers are the same whichever is spoken. What is written of this image's own state goes through #writeOwnKey:value:, #removeOwnKey: and #beat, and what the test writer leaves behind through #recordMember:values:seenAt:.
 
 A protocol belongs to one gossiper; it asks it for the cluster, the clock, the log and the counters.
 "
@@ -60,6 +60,13 @@ GossipProtocol >> acceptsListValues [
 { #category : 'gossiping' }
 GossipProtocol >> beat [
 	"This image speaks: its own heartbeat moves, and it is seen at this moment."
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'testing' }
+GossipProtocol >> canRemoveKeys [
+	"Whether a key of this image's own state can be deleted for good, so that the others stop reading it, for this protocol."
 
 	^ self subclassResponsibility
 ]
@@ -156,6 +163,13 @@ GossipProtocol >> receive: aString from: anEndpoint [
 
 { #category : 'test support' }
 GossipProtocol >> recordMember: aGossipEndpoint values: aDictionary seenAt: aDateAndTimeOrNil [
+
+	^ self subclassResponsibility
+]
+
+{ #category : 'gossiping' }
+GossipProtocol >> removeOwnKey: aString [
+	"This image stops saying anything under that key, and the others are told. Nothing happens for a key that is not there."
 
 	^ self subclassResponsibility
 ]

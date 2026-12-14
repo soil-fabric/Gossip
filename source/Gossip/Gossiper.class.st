@@ -52,6 +52,14 @@ Gossiper >> address: address [
 ]
 
 { #category : 'private' }
+Gossiper >> assertKeysCanBeRemoved [
+
+	self protocol canRemoveKeys ifFalse: [
+		self error: 'the protocol ' , self protocolName printString
+			, ' cannot delete a key' ]
+]
+
+{ #category : 'private' }
 Gossiper >> assertListValuesAreSupported [
 
 	self protocol acceptsListValues ifFalse: [
@@ -437,6 +445,14 @@ Gossiper >> reply: aGossipMessage to: anEndpoint [
 	self traffic
 		recordSent: string size
 		kind: (self trafficKindOf: aGossipMessage)
+]
+
+{ #category : 'accessing' }
+Gossiper >> removeStateAt: aString [
+	"What this image says under that key is gone for the others as well: they are told, and read it as absent. A key that is not there, or that is deleted already, is left as it is and counts no version. The protocol legacy cannot do this and signals; #canRemoveKeys of the protocol says which."
+
+	self assertKeysCanBeRemoved.
+	self protocol removeOwnKey: aString
 ]
 
 { #category : 'not defined protocol' }

@@ -1,7 +1,7 @@
 "
 Deletions in a small cluster of the scuttlebutt protocol on the loopback network, with a clock for each gossiper that the test moves on and a grace period of ten minutes that passes in an instant. Nothing here waits: a round is every gossiper speaking once.
 
-The budget is 400, so that a member with a score of keys is more than a datagram carries and a delta that starts from the beginning is cut; every gossiper has a Random with a seed. Nothing writes a deletion through the public interface yet, so the tests make it at the source of the member, in its state.
+The budget is 400, so that a member with a score of keys is more than a datagram carries and a delta that starts from the beginning is cut; every gossiper has a Random with a seed. Keys are deleted with Gossiper>>removeStateAt:.
 "
 Class {
 	#name : 'GossipTombstoneClusterTest',
@@ -60,11 +60,10 @@ GossipTombstoneClusterTest >> converge [
 
 { #category : 'private' }
 GossipTombstoneClusterTest >> delete: aKey at: aGossiper [
-	"At the source, in the state of the member; answers the version."
+	"Through the gossiper; answers the version the deletion has, which is the maxVersion of the member afterwards."
 
-	^ aGossiper protocol table ownState
-		  deleteKey: aKey
-		  at: aGossiper clock now
+	aGossiper removeStateAt: aKey.
+	^ aGossiper protocol table ownState maxVersion
 ]
 
 { #category : 'private' }
@@ -156,7 +155,7 @@ GossipTombstoneClusterTest >> testAKeyThatIsDeletedAndSetAgainBeforeAnyRoundIsTh
 	writer := network gossipers first.
 	key := 'database.' , writer localEndpoint port printString , '.1'.
 	self delete: key at: writer.
-	writer protocol table ownState setKey: key value: 'at once'.
+	writer stateAt: key put: 'at once'.
 	self converge.
 	network gossipers do: [ :each |
 		self
@@ -176,7 +175,7 @@ GossipTombstoneClusterTest >> testAKeyThatIsDeletedAndSetAgainIsTheNewValueEvery
 	key := 'database.' , writer localEndpoint port printString , '.1'.
 	self delete: key at: writer.
 	self converge.
-	writer protocol table ownState setKey: key value: 'again'.
+	writer stateAt: key put: 'again'.
 	self converge.
 	network gossipers do: [ :each |
 		self
