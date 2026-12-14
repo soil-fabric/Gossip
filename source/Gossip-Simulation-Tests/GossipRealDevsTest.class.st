@@ -324,6 +324,19 @@ GossipRealDevsTest >> testMembersConvergeDespiteLostDatagrams [
 ]
 
 { #category : 'tests' }
+GossipRealDevsTest >> testNothingIsSentOverTheThresholdInALossAndARestartRun [
+	"What a deployment would see on /metrics: the counters of datagrams larger than the oversize threshold stay at 0 for every kind, in a run in which three members lose each other and one starts over."
+
+	self playALossAndARestart.
+	1 to: 3 do: [ :one | | snapshot |
+		snapshot := (self gossiperOf: one) trafficSnapshot.
+		#( 'syn' 'ack' 'ack2' ) do: [ :kind |
+			self assert: (snapshot at: 'sent.' , kind , '.oversize') equals: 0 ].
+		self assert: (snapshot at: 'sent.syn.datagrams') > 0.
+		self assert: (snapshot at: 'dropped.foreign') equals: 0 ]
+]
+
+{ #category : 'tests' }
 GossipRealDevsTest >> testTheHoleIsReal [
 	"That A and C really cannot reach each other, in either direction - otherwise nothing here would say anything about relaying. Nothing of what C knows of A can have come from A: C never heard from it directly, so it has A's table from B, and the router dropped what A and C sent each other."
 

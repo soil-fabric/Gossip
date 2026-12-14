@@ -5,7 +5,7 @@ The Scuttlebutt rebuild: a message is plain data, an Array in STON, and carries 
 
 The first four places are the head and stay as they are whatever comes after. The format version is an Integer, 2 here; the format of the other protocol has no version and is counted as 1. The cluster is a String, the kind is 'syn', 'ack' or 'ack2', the sender is the endpoint as a String 'a.b.c.d:port' or nil for an observer, which is answered where its datagram came from. What follows depends on the kind, and each part is an Array of its own:
 
-    syn    [ ..., digests ]
+    syn    [ ..., digests, held ]
     ack    [ ..., digests, deltas ]
     ack2   [ ..., deltas ]
     digest [ endpoint, generation, heartbeat, maxVersion, lastGcVersion ]
@@ -13,6 +13,11 @@ The first four places are the head and stay as they are whatever comes after. Th
     entry  [ key, version, value ]
 
 A later field is added at the end of a digest or a delta, and a part that is new after the existing ones, so that no place of the head moves. No stage speaks this protocol yet, which is why the format may change without a new format version until one does.
+
+A datagram has a budget (Gossiper>>budget, 1200 bytes unless set): the length of the text of every message, head included, is counted exactly while it is put together (GossipPacker) and is never over it, whatever the cluster holds.
+ - A syn names this image's own digest and then as many of the others as fit, drawn each time, and says in its last place, held, how many members this image holds. When that is the number of digests the syn is complete; a member that a complete syn does not mention is one its sender does not know, and the answer carries it from the start. A syn that names fewer is incomplete, and a member it does not mention is left alone: it may be known to the sender and only not drawn. A digest of a member that the receiver does not know is asked for in either case.
+ - An ack takes the requests first but no more than half of the budget while deltas are owed, then the deltas; an ack2 takes deltas. The deltas are packed in the order of what the other side lacks, those it does not know first, and a delta that does not fit is cut after its last entry that does, with the version of that entry as its maxVersion. A member whose first entry does not fit is left out and the next is tried. What is left out is asked for again, by the next syn.
+ - A key whose entry would not fit the smallest ack that can carry it is refused when it is written (GossipEntryTooLarge).
 
 A message is that Array and nothing else: it is built here, written by STON, read back by STON and compared here, with no object of this package in between (the message classes and GossipEndpoints are the other protocol's). The heartbeat is a counter of its own and travels in the digests; a delta carries the heartbeat its member has, to be read like that of a digest, but a heartbeat alone never makes one. A value has to be plain data - a String, an Integer, a Boolean, nil, an Array or a Dictionary of these. A value that is not is refused when it is written (Gossiper>>stateAt:put:), and a GossipListValue is not supported at all.
 
@@ -137,7 +142,7 @@ GossipScuttlebuttProtocol >> endpointFrom: aString [
 GossipScuttlebuttProtocol >> expectedSizeOfKind: aString [
 	"How many places a message of that kind has, head included; nil for a kind there is not."
 
-	aString = 'syn' ifTrue: [ ^ 5 ].
+	aString = 'syn' ifTrue: [ ^ 6 ].
 	aString = 'ack' ifTrue: [ ^ 6 ].
 	aString = 'ack2' ifTrue: [ ^ 5 ].
 	^ nil
@@ -245,13 +250,17 @@ GossipScuttlebuttProtocol >> processAck: anArray [
 { #category : 'decoding' }
 GossipScuttlebuttProtocol >> processSyn: anArray from: anEndpoint [
 
-	| packer ack sender |
+	| packer ack sender digests |
+	digests := anArray at: 5.
 	packer := GossipPacker
 		          budget: gossiper budget
 		          head: (self headOfKind: 'ack')
 		          parts: 2
 		          tail: #(  ).
-	self table packAnswerToSynDigests: (anArray at: 5) with: packer.
+	self table
+		packAnswerToSynDigests: digests
+		complete: digests size = (anArray at: 6)
+		with: packer.
 	ack := packer message.
 	sender := anArray at: 4.
 	sender
@@ -335,13 +344,20 @@ GossipScuttlebuttProtocol >> sizeOfAckCarryingKey: aKey value: aValue [
 
 { #category : 'gossiping' }
 GossipScuttlebuttProtocol >> synMessageFrom: aSenderOrNil [
+	"The digests of this image's own entry and of as many other members as the budget takes, drawn each time, and how many members are held, so that the other side can tell a syn that names all of them from one that does not."
 
-	^ {
-		  self class formatVersion.
-		  gossiper cluster.
-		  'syn'.
-		  (aSenderOrNil ifNotNil: [ :each | self wireEndpoint: each ]).
-		  self table digests }
+	| packer |
+	packer := GossipPacker
+		          budget: gossiper budget
+		          head: {
+				          self class formatVersion.
+				          gossiper cluster.
+				          'syn'.
+				          (aSenderOrNil ifNotNil: [ :each | self wireEndpoint: each ]) }
+		          parts: 1
+		          tail: { self table numberOfMembers }.
+	self table packDigestsWith: packer part: 1.
+	^ packer message
 ]
 
 { #category : 'accessing' }

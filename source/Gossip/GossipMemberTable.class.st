@@ -12,9 +12,9 @@ The heartbeat decides nothing about deltas. A cluster at rest, where the heartbe
 
 How a delta is applied: a lower generation than held is out of date and dropped; a higher one, or the first one, starts a copy of its own; then the heartbeat as for a digest; a delta whose range begins above what is held is dropped, because a piece before it is missing; and what is above the held version is written in order, the highest version of the copy following the delta and never going down. A copy is started over by a delta only if it begins at 0 and has a lastGcVersion above the copy's own lastGcVersion and above its maxVersion; the mark is taken over with it. The tombstones come with the step that follows; the lastGcVersion is carried and always 0 until then.
 
-The budget of a datagram (Gossiper>>budget) is kept by packing the answers (#packAnswerToSynDigests:with:, #packAnswerToAckDigests:with:) into a GossipPacker. The deltas are packed in the order of what the other side lacks: the members it does not know first, then the one with most entries missing, a draw among the ones that are alike (Gossiper>>random). A delta that does not fit whole is cut after its last entry that does, and its maxVersion is the version of that entry; if not even the first entry fits, the member is left out and the next is tried. What was left out is asked for again in the next round. The requests of an answer to a syn come first but take at most half of the budget as long as deltas are owed.
+The budget of a datagram (Gossiper>>budget) is kept by packing the answers (#packAnswerToSynDigests:complete:with:, #packAnswerToAckDigests:with:) into a GossipPacker. The deltas are packed in the order of what the other side lacks: the members it does not know first, then the one with most entries missing, a draw among the ones that are alike (Gossiper>>random). A delta that does not fit whole is cut after its last entry that does, and its maxVersion is the version of that entry; if not even the first entry fits, the member is left out and the next is tried. What was left out is asked for again in the next round. The requests of an answer to a syn come first but take at most half of the budget as long as deltas are owed.
 
-A member that a syn does not mention is one the sender does not know, and gets a delta from the start. That holds while a syn names everything the sender knows.
+A syn names as many of the members its sender holds as the budget takes, its own first and the others drawn each time, and says in its last place how many it holds. A syn that names that many is complete, and a member that it does not mention is one the sender does not know, and gets a delta from the start. A syn that names fewer is incomplete, and what it does not mention may be known to the sender or not: nothing is sent for it, or every round would start every member that was not drawn over. A digest in it for a member that is not known here is asked for, as in any syn; that is how a sender with a table larger than a syn learns the members it does not have, from the syns of the others. An observer is in nobody's table and hears no syns, so a cluster of more members than its syn can name (about 25 at the budget of 1200) is not learned whole by it: it stops at the members it learned while its syn was complete. This is open.
 
 The clock and the log are the gossiper's.
 "
@@ -53,11 +53,21 @@ GossipMemberTable >> answerAckDigests: aCollection [
 
 { #category : 'answering' }
 GossipMemberTable >> answerSynDigests: aCollection [
-	"What the answer to a syn holds if nothing were left out: the digests of what this one lacks or is behind in, and the deltas of what the sender lacks, as an array of the two. What goes in a datagram is #packAnswerToSynDigests:with:."
+	"As #answerSynDigests:complete: for a syn that names everything its sender holds."
+
+	^ self answerSynDigests: aCollection complete: true
+]
+
+{ #category : 'answering' }
+GossipMemberTable >> answerSynDigests: aCollection complete: aBoolean [
+	"What the answer to a syn holds if nothing were left out: the digests of what this one lacks or is behind in, and the deltas of what the sender lacks, as an array of the two. What goes in a datagram is #packAnswerToSynDigests:complete:with:."
 
 	| requests owed |
 	requests := OrderedCollection new.
-	owed := self owedBySynDigests: aCollection requests: requests.
+	owed := self
+		        owedBySynDigests: aCollection
+		        complete: aBoolean
+		        requests: requests.
 	^ {
 		  requests asArray.
 		  (owed collect: [ :each | each first deltaAfter: each second ])
@@ -231,6 +241,13 @@ GossipMemberTable >> memberAt: anAddress ifAbsent: aBlock [
 	^ members at: anAddress ifAbsent: aBlock
 ]
 
+{ #category : 'accessing' }
+GossipMemberTable >> numberOfMembers [
+	"How many members are held, this image's own among them once it has touched its state."
+
+	^ members size
+]
+
 { #category : 'answering' }
 GossipMemberTable >> owedByAckDigests: aCollection [
 
@@ -242,8 +259,8 @@ GossipMemberTable >> owedByAckDigests: aCollection [
 ]
 
 { #category : 'answering' }
-GossipMemberTable >> owedBySynDigests: aCollection requests: requests [
-	"What the sender of a syn lacks, and into requests what this one lacks of it. A member that the syn does not mention is one the sender does not know."
+GossipMemberTable >> owedBySynDigests: aCollection complete: aBoolean requests: requests [
+	"What the sender of a syn lacks, and into requests what this one lacks of it. A member that the syn does not mention is one the sender does not know only if the syn is complete, that is, names everything its sender holds; of a syn that names some of it nothing follows for the others, and they are left alone."
 
 	| owed mentioned |
 	owed := OrderedCollection new.
@@ -251,8 +268,10 @@ GossipMemberTable >> owedBySynDigests: aCollection requests: requests [
 	aCollection do: [ :each |
 		mentioned add: (each at: 1).
 		self compare: each requests: requests owed: owed ].
-	members keysAndValuesDo: [ :address :member |
-		(mentioned includes: address) ifFalse: [ owed add: { member. 0. true } ] ].
+	aBoolean ifTrue: [
+		members keysAndValuesDo: [ :address :member |
+			(mentioned includes: address) ifFalse: [
+				owed add: { member. 0. true } ] ] ].
 	^ owed
 ]
 
@@ -298,12 +317,15 @@ GossipMemberTable >> packAnswerToAckDigests: aCollection with: aPacker [
 ]
 
 { #category : 'answering' }
-GossipMemberTable >> packAnswerToSynDigests: aCollection with: aPacker [
+GossipMemberTable >> packAnswerToSynDigests: aCollection complete: aBoolean with: aPacker [
 	"The answer to a syn as far as the datagram takes it: the requests in the first part of the packer and the deltas in the second. The requests are small and come first, but while there are deltas to send they take no more than half the budget; one that is left out is made again in the next round."
 
 	| requests owed |
 	requests := OrderedCollection new.
-	owed := self owedBySynDigests: aCollection requests: requests.
+	owed := self
+		        owedBySynDigests: aCollection
+		        complete: aBoolean
+		        requests: requests.
 	self
 		packRequests: requests
 		with: aPacker
@@ -312,6 +334,18 @@ GossipMemberTable >> packAnswerToSynDigests: aCollection with: aPacker [
 				 ifTrue: [ aPacker budget ]
 				 ifFalse: [ aPacker budget // 2 ]).
 	self packOwed: owed with: aPacker part: 2
+]
+
+{ #category : 'answering' }
+GossipMemberTable >> packDigestsWith: aPacker part: anIndex [
+	"The digests of a syn: this image's own first, so that it is always known to whoever is spoken to, and then as many of the others as fit, in an order drawn each time. What does not fit is what the syn leaves out, and it is said to be incomplete by the number of members it names beside the number held."
+
+	| own others |
+	own := members at: self ownAddress ifAbsent: [ nil ].
+	own ifNotNil: [ aPacker add: own digest to: anIndex ].
+	others := members values reject: [ :each | each == own ].
+	(others shuffledBy: gossiper random) do: [ :each |
+		aPacker add: each digest to: anIndex ]
 ]
 
 { #category : 'answering' }

@@ -47,7 +47,7 @@ GossipBoundedAnswerTest >> deltasPackedFor: aCollectionOfDigests [
 
 	| packer |
 	packer := self ackPackerOfBudget: 5000.
-	table packAnswerToSynDigests: aCollectionOfDigests with: packer.
+	table packAnswerToSynDigests: aCollectionOfDigests complete: true with: packer.
 	^ (packer partAt: 2) collect: #first
 ]
 
@@ -112,7 +112,7 @@ GossipBoundedAnswerTest >> testACopyThatStartedOverIsNotStartedOverByThePiecesAf
 		whileTrue: [
 			rounds := rounds + 1.
 			packer := self ackPackerOfBudget: 600.
-			source packAnswerToSynDigests: copy digests with: packer.
+			source packAnswerToSynDigests: copy digests complete: true with: packer.
 			firsts add: ((packer partAt: 2) collect: [ :each | each at: 4 ]).
 			self assert: packer size <= 600.
 			copy applyDeltas: (packer partAt: 2) ].
@@ -210,7 +210,7 @@ GossipBoundedAnswerTest >> testAMemberWhoseFirstEntryDoesNotFitDoesNotHoldUpTheO
 		seenAt: nil.
 	self addMember: '10.0.0.5:4005' keys: 2.
 	packer := self ackPackerOfBudget: 800.
-	table packAnswerToSynDigests: #(  ) with: packer.
+	table packAnswerToSynDigests: #(  ) complete: true with: packer.
 	self
 		assert: ((packer partAt: 2) collect: #first)
 		equals: #( '10.0.0.3:4003' '10.0.0.5:4005' ).
@@ -226,7 +226,7 @@ GossipBoundedAnswerTest >> testMembersThatAreAlikeAreInAnOrderThatTheDrawDecides
 	orders := (1 to: 20) collect: [ :seed | | packer |
 		          gossiper random: (Random seed: seed).
 		          packer := self ackPackerOfBudget: 5000.
-		          table packAnswerToSynDigests: #(  ) with: packer.
+		          table packAnswerToSynDigests: #(  ) complete: true with: packer.
 		          (packer partAt: 2) collect: #first ].
 	self assert: orders asSet size equals: 2.
 	gossiper random: (Random seed: 3).
@@ -253,6 +253,7 @@ GossipBoundedAnswerTest >> testMembersTheOtherSideDoesNotKnowComeFirstThenTheOne
 				(self digestOf: '10.0.0.4:4004' version: 0 mark: 0).
 				(self digestOf: '10.0.0.5:4005' version: 0 mark: 0).
 				(self digestOf: '10.0.0.6:4006' version: 0 mark: 0) }
+		complete: true
 		with: packer.
 	order := (packer partAt: 2) collect: #first.
 	self assert: order first equals: '10.0.0.3:4003'.
@@ -267,7 +268,7 @@ GossipBoundedAnswerTest >> testRequestsMayTakeTheWholeBudgetWhenNothingIsOwed [
 	digests := (1 to: 30) collect: [ :each |
 		           { '10.0.1.' , each printString , ':4001'. 1. 5. 5. 0 } ].
 	packer := self ackPackerOfBudget: 600.
-	table packAnswerToSynDigests: digests with: packer.
+	table packAnswerToSynDigests: digests complete: true with: packer.
 	self assert: packer size > 500.
 	self assert: packer size <= 600.
 	self assert: (packer partAt: 2) isEmpty
@@ -281,7 +282,7 @@ GossipBoundedAnswerTest >> testRequestsTakeNoMoreThanHalfTheBudgetWhileDeltasAre
 		           { '10.0.1.' , each printString , ':4001'. 1. 5. 5. 0 } ].
 	self addMember: '10.0.0.3:4003' keys: 2.
 	packer := self ackPackerOfBudget: 600.
-	table packAnswerToSynDigests: digests with: packer.
+	table packAnswerToSynDigests: digests complete: true with: packer.
 	withoutDeltas := packer message copy.
 	withoutDeltas at: 6 put: #(  ).
 	self assert: (GossipPacker sizeOf: withoutDeltas) <= 300.
