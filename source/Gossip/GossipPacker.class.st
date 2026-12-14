@@ -33,19 +33,40 @@ GossipPacker class >> budget: anInteger head: anArray parts: aCount tail: anothe
 
 { #category : 'measuring' }
 GossipPacker class >> sizeOf: aPlainValue [
-	"The length of the text STON makes of that value: a String, an Integer, a Boolean, nil, an Array or a Dictionary of these."
+	"The length of the text STON makes of that value: a String, an Integer, a Boolean, nil, an Array or a Dictionary of these. The leaves that are met all the time are counted without writing them: nil, a Boolean, a SmallInteger by its digits and a String of plain printable characters by its length and two quotes. Anything else is written out, which is also the answer for every character that STON escapes; the tests set the arithmetic against the writer."
 
-	| total |
-	aPlainValue class == Array ifTrue: [
+	| total class |
+	class := aPlainValue class.
+	class == Array ifTrue: [
 		total := 2 + (aPlainValue size - 1 max: 0).
-		aPlainValue do: [ :each | total := total + (self sizeOf: each) ].
+		1 to: aPlainValue size do: [ :index |
+			total := total + (self sizeOf: (aPlainValue at: index)) ].
 		^ total ].
-	aPlainValue class == Dictionary ifTrue: [
+	class == SmallInteger ifTrue: [
+		^ aPlainValue < 0
+			  ifTrue: [ 1 + (aPlainValue negated numberOfDigitsInBase: 10) ]
+			  ifFalse: [ aPlainValue numberOfDigitsInBase: 10 ] ].
+	class == ByteString ifTrue: [ ^ self sizeOfString: aPlainValue ].
+	aPlainValue isNil ifTrue: [ ^ 3 ].
+	aPlainValue == true ifTrue: [ ^ 4 ].
+	aPlainValue == false ifTrue: [ ^ 5 ].
+	class == Dictionary ifTrue: [
 		total := 2 + (aPlainValue size - 1 max: 0).
 		aPlainValue keysAndValuesDo: [ :key :value |
 			total := total + (self sizeOf: key) + 1 + (self sizeOf: value) ].
 		^ total ].
 	^ (STON toString: aPlainValue) size
+]
+
+{ #category : 'measuring' }
+GossipPacker class >> sizeOfString: aString [
+	"Two quotes and a character each, if every character is printable ASCII that STON writes as it is - that is, neither the quote nor the backslash; a string with any other is written out."
+
+	1 to: aString size do: [ :index | | code |
+		code := (aString at: index) asInteger.
+		(code < 32 or: [ code > 126 or: [ code = 39 or: [ code = 92 ] ] ])
+			ifTrue: [ ^ (STON toString: aString) size ] ].
+	^ aString size + 2
 ]
 
 { #category : 'adding' }

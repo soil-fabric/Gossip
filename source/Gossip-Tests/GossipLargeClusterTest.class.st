@@ -1,5 +1,7 @@
 "
-A cluster of forty members of the scuttlebutt protocol on the loopback network, each with several keys: more than a syn can name, so that the syn is incomplete, and more than a datagram can carry of any member's state at once. No datagram of any kind is over the budget while the cluster fills, while a new member joins that only two members know of, and while a member restarts; and everyone ends up knowing everything.
+A cluster of more members than a syn can name, of the scuttlebutt protocol on the loopback network, each member with several keys: the syn is incomplete, and more of a member's state than a datagram carries has to travel in pieces. No datagram of any kind is over the budget while the cluster fills, while a new member joins that only two members know of, and while a member restarts; and everyone ends up knowing everything.
+
+Most of it is done with a budget of 400 and twelve members, which makes a syn incomplete with a fraction of the work of the default budget of 1200 and forty members, and keeps the rules the same. One test fills a cluster of forty at the default budget. Every gossiper has a Random of its own with a seed, so that a run is the same each time.
 "
 Class {
 	#name : 'GossipLargeClusterTest',
@@ -13,10 +15,14 @@ Class {
 
 { #category : 'private' }
 GossipLargeClusterTest >> addNewMember [
-	"The forty-first, which knows two members as its seeds and is known to none."
+	"The newest, which knows two members as its seeds and is known to none."
 
 	| new |
-	new := network addGossiperNumber: 41 protocol: #scuttlebutt.
+	new := network
+		       addGossiperNumber: network gossipers size + 1
+		       protocol: #scuttlebutt.
+	new budget: self budget.
+	new random: (Random seed: 1000).
 	self writeKeysOf: new.
 	new seedNodes: (((network gossipers reject: [ :each | each == new ]) first: 2)
 			 collect: #localEndpoint).
@@ -27,8 +33,24 @@ GossipLargeClusterTest >> addNewMember [
 GossipLargeClusterTest >> assertNoDatagramIsOverTheBudget [
 
 	network datagrams do: [ :each |
-		self assert: each second <= 1200 ].
-	self assert: network datagrams size > 100
+		self assert: each second <= self budget ].
+	self assert: network datagrams size > 50
+]
+
+{ #category : 'private' }
+GossipLargeClusterTest >> budget [
+
+	^ network gossipers first budget
+]
+
+{ #category : 'private' }
+GossipLargeClusterTest >> clusterOf: aCount budget: aBudget [
+
+	network := GossipLoopbackNetwork clusterOf: aCount protocol: #scuttlebutt.
+	network gossipers withIndexDo: [ :each :index |
+		each budget: aBudget.
+		each random: (Random seed: index).
+		self writeKeysOf: each ]
 ]
 
 { #category : 'private' }
@@ -76,12 +98,11 @@ GossipLargeClusterTest >> roundsUntil: aBlock limit: aLimit [
 GossipLargeClusterTest >> setUp [
 
 	super setUp.
-	network := GossipLoopbackNetwork clusterOf: 40 protocol: #scuttlebutt.
-	network gossipers do: [ :each | self writeKeysOf: each ]
+	self clusterOf: 12 budget: 400
 ]
 
 { #category : 'tests' }
-GossipLargeClusterTest >> testAClusterOfFortyFillsWithNoDatagramOverTheBudgetAndASynThatIsIncomplete [
+GossipLargeClusterTest >> testAClusterBeyondWhatASynNamesFillsWithNoDatagramOverTheBudgetAndASynThatIsIncomplete [
 
 	| rounds incomplete |
 	rounds := self roundsUntil: [ self everyoneKnowsEverything ] limit: 60.
@@ -93,7 +114,19 @@ GossipLargeClusterTest >> testAClusterOfFortyFillsWithNoDatagramOverTheBudgetAnd
 		              (syn at: 5) size < syn sixth ].
 	self assert: incomplete > 0.
 	(network datagramsOfKind: #syn) do: [ :each |
-		self assert: (STON fromString: each third) sixth <= 40 ]
+		self assert: (STON fromString: each third) sixth <= 12 ]
+]
+
+{ #category : 'tests' }
+GossipLargeClusterTest >> testAClusterOfFortyFillsAtTheDefaultBudgetWithNoDatagramOverIt [
+
+	self clusterOf: 40 budget: Gossiper new defaultBudget.
+	self assert: (self roundsUntil: [ self everyoneKnowsEverything ] limit: 60) <= 60.
+	self assertNoDatagramIsOverTheBudget.
+	self assert: ((network datagramsOfKind: #syn) anySatisfy: [ :each |
+			 | syn |
+			 syn := STON fromString: each third.
+			 (syn at: 5) size < syn sixth ])
 ]
 
 { #category : 'tests' }

@@ -23,7 +23,9 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'gossiper',
-		'members'
+		'members',
+		'ownEndpoint',
+		'ownAddressText'
 	],
 	#category : 'Gossip',
 	#package : 'Gossip'
@@ -290,8 +292,14 @@ GossipMemberTable >> owedItem: anItem comesBefore: anotherItem [
 
 { #category : 'accessing' }
 GossipMemberTable >> ownAddress [
+	"The text of the endpoint of this image, printed again only when the endpoint is not the one printed last: it is asked for once for every digest of every syn."
 
-	^ gossiper localEndpoint printString
+	| endpoint |
+	endpoint := gossiper localEndpoint.
+	(ownEndpoint notNil and: [ ownEndpoint = endpoint ]) ifFalse: [
+		ownEndpoint := endpoint.
+		ownAddressText := endpoint printString ].
+	^ ownAddressText
 ]
 
 { #category : 'accessing' }

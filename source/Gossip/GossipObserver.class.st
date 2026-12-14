@@ -76,7 +76,7 @@ GossipObserver >> nextNode [
 	GossipEndpoint>>= sends #address to whatever it is compared with."
 	others := self candidateNodes reject: [ :each | node = each ].
 	others isEmpty ifTrue: [ ^ node ].
-	^ others atRandom
+	^ others atRandom: self random
 ]
 
 { #category : 'accessing' }

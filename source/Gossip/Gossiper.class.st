@@ -375,11 +375,11 @@ Gossiper >> randomNodes [
 		addAll: seeds;
 		remove: self localEndpoint ifAbsent: [  ].
 	candidates isEmpty ifTrue: [ ^ #(  ) ].
-	chosen := (candidates asArray shuffled first:
+	chosen := ((candidates asArray shuffledBy: self random) first:
 		           (self gossipTargetCount min: candidates size)) asOrderedCollection.
 	(seeds isEmpty or: [
 		 chosen anySatisfy: [ :each | seeds includes: each ] ]) ifFalse: [
-		chosen at: chosen size put: seeds atRandom ].
+		chosen at: chosen size put: (seeds atRandom: self random) ].
 	^ chosen
 ]
 
