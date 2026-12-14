@@ -9,7 +9,8 @@ Class {
 	#instVars : [
 		'gossipers',
 		'pending',
-		'datagrams'
+		'datagrams',
+		'cutOff'
 	],
 	#category : 'Gossip-Tests',
 	#package : 'Gossip-Tests'
@@ -62,6 +63,13 @@ GossipLoopbackNetwork >> addObserverNumber: anIndex protocol: aName seeds: aColl
 	^ observer
 ]
 
+{ #category : 'running' }
+GossipLoopbackNetwork >> cutOff: aGossiper [
+	"What it sends and what is sent to it is lost until #heal."
+
+	cutOff add: aGossiper localEndpoint
+]
+
 { #category : 'accessing' }
 GossipLoopbackNetwork >> datagrams [
 	"Everything sent since the last #forgetDatagrams, as arrays of kind, size and text."
@@ -98,13 +106,20 @@ GossipLoopbackNetwork >> gossipers [
 	^ gossipers values
 ]
 
+{ #category : 'running' }
+GossipLoopbackNetwork >> heal [
+
+	cutOff := Set new
+]
+
 { #category : 'initialization' }
 GossipLoopbackNetwork >> initialize [
 
 	super initialize.
 	gossipers := Dictionary new.
 	pending := OrderedCollection new.
-	datagrams := OrderedCollection new
+	datagrams := OrderedCollection new.
+	cutOff := Set new
 ]
 
 { #category : 'accessing' }
@@ -145,6 +160,7 @@ GossipLoopbackNetwork >> roundsTimes: aCount [
 { #category : 'sending' }
 GossipLoopbackNetwork >> send: aString from: aSource to: aTarget [
 
+	(cutOff includes: aSource) | (cutOff includes: aTarget) ifTrue: [ ^ self ].
 	datagrams add: { (self kindOf: aString). aString size. aString }.
 	pending add: { aSource. aTarget. aString }
 ]

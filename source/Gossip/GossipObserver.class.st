@@ -42,6 +42,7 @@ GossipObserver >> gossip [
 	this one. Unlike Gossiper>>gossip there is no heartbeat to raise and no entry
 	to touch - touching it is what would make this a member."
 
+	self protocol clearTombstones.
 	(node isNil or: [ answered not ]) ifTrue: [ node := self nextNode ].
 	node ifNil: [ ^ self ].
 	answered := false.

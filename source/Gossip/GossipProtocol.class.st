@@ -73,6 +73,13 @@ GossipProtocol >> checkValue: aValue ofKey: aKey [
 	^ self
 ]
 
+{ #category : 'gossiping' }
+GossipProtocol >> clearTombstones [
+	"Called every round: what a deletion has left is cleared away once its grace period is over. A protocol that cannot delete has nothing."
+
+	^ self
+]
+
 { #category : 'encoding' }
 GossipProtocol >> encode: aMessage [
 	"The datagram for a message: a String."

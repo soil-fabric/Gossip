@@ -10,7 +10,7 @@ How a digest is read ([ address, generation, heartbeat, maxVersion, lastGcVersio
  - the same generation: a higher heartbeat is taken over and stamps the member as seen, and then the versions decide: if the maxVersion and the lastGcVersion of the other side are both below this one's lastGcVersion, a delta from the start (the other side has missed deletions that are cleared away here; one that already has the mark, as after the first piece of a delta that was cut, is not started over again); otherwise a delta of what is above the other side's maxVersion, a request if the other side is ahead, nothing if they are level.
 The heartbeat decides nothing about deltas. A cluster at rest, where the heartbeats move and the versions do not, answers every digest with nothing.
 
-How a delta is applied: a lower generation than held is out of date and dropped; a higher one, or the first one, starts a copy of its own; then the heartbeat as for a digest; a delta whose range begins above what is held is dropped, because a piece before it is missing; and what is above the held version is written in order, the highest version of the copy following the delta and never going down. A copy is started over by a delta only if it begins at 0 and has a lastGcVersion above the copy's own lastGcVersion and above its maxVersion; the mark is taken over with it. The tombstones come with the step that follows; the lastGcVersion is carried and always 0 until then.
+How a delta is applied: a lower generation than held is out of date and dropped; a higher one, or the first one, starts a copy of its own; then the heartbeat as for a digest; a delta whose range begins above what is held is dropped, because a piece before it is missing; and what is above the held version is written in order, the highest version of the copy following the delta and never going down. A copy is started over by a delta only if it begins at 0 and has a lastGcVersion above the copy's own lastGcVersion and above its maxVersion; the mark is taken over with it. An entry of two places, [ key, version ], is a deletion: the key goes from the copy, and a tombstone is kept, stamped with this image's clock, unless its version is not above the copy's lastGcVersion. Every round (#beat) each member of the table, the copies as well as this one, clears away the tombstones older than the grace period of the gossiper (Gossiper>>tombstoneGracePeriod), and its lastGcVersion rises to the highest version cleared; the maxVersion stays. Each image does this by its own clock, so for a while the digests differ in the lastGcVersion alone, which says nothing: only a maxVersion below the other's mark does.
 
 The budget of a datagram (Gossiper>>budget) is kept by packing the answers (#packAnswerToSynDigests:complete:with:, #packAnswerToAckDigests:with:) into a GossipPacker. The deltas are packed in the order of what the other side lacks: the members it does not know first, then the one with most entries missing, a draw among the ones that are alike (Gossiper>>random). A delta that does not fit whole is cut after its last entry that does, and its maxVersion is the version of that entry; if not even the first entry fits, the member is left out and the next is tried. What was left out is asked for again in the next round. The requests of an answer to a syn come first but take at most half of the budget as long as deltas are owed.
 
@@ -77,6 +77,17 @@ GossipMemberTable >> answerSynDigests: aCollection complete: aBoolean [
 ]
 
 { #category : 'applying' }
+GossipMemberTable >> applyDeletion: anEntry to: aMember [
+	"An entry of two places: the key was deleted at that version. A line is logged only for a key that this copy had, as the line of a key it never heard of would say nothing."
+
+	(aMember
+		 removeKey: (anEntry at: 1)
+		 version: (anEntry at: 2)
+		 at: self clock now) ifTrue: [
+		self log: aMember address , ' takes back ' , (anEntry at: 1) asString ]
+]
+
+{ #category : 'applying' }
 GossipMemberTable >> applyDelta: aDelta [
 	"One node delta, in the order of the rules above."
 
@@ -122,15 +133,18 @@ GossipMemberTable >> applyEntriesOf: aDelta to: aMember against: oldValues [
 	(aDelta at: 7)
 		select: [ :each | (each at: 2) > aMember maxVersion ]
 		thenDo: [ :each |
-			self
-				logChangeOf: aMember address
-				key: (each at: 1)
-				value: (each at: 3)
-				against: oldValues.
-			aMember
-				setKey: (each at: 1)
-				value: (each at: 3)
-				version: (each at: 2) ].
+			each size = 2
+				ifTrue: [ self applyDeletion: each to: aMember ]
+				ifFalse: [
+					self
+						logChangeOf: aMember address
+						key: (each at: 1)
+						value: (each at: 3)
+						against: oldValues.
+					aMember
+						setKey: (each at: 1)
+						value: (each at: 3)
+						version: (each at: 2) ] ].
 	aMember raiseMaxVersionTo: (aDelta at: 5).
 	aMember raiseLastGcVersionTo: (aDelta at: 6)
 ]
@@ -140,7 +154,20 @@ GossipMemberTable >> beat [
 	"This image speaks: its own heartbeat moves, and it is seen at this moment like any member that is heard from, its own entry included."
 
 	self ownState beat.
-	self ownState seenAt: self clock now
+	self ownState seenAt: self clock now.
+	self clearTombstones
+]
+
+{ #category : 'clearing' }
+GossipMemberTable >> clearTombstones [
+	"Every member held, this image's own and the copies, loses the tombstones that are older than the grace period, by this image's clock; the lastGcVersion of that member rises to the highest cleared. Answers how many were cleared."
+
+	| limit cleared |
+	limit := self clock now - gossiper tombstoneGracePeriod.
+	cleared := 0.
+	members valuesDo: [ :each |
+		cleared := cleared + (each clearTombstonesOlderThan: limit) ].
+	^ cleared
 ]
 
 { #category : 'private' }
