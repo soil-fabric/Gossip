@@ -18,6 +18,7 @@ A datagram has a budget (Gossiper>>budget, 1200 bytes unless set): the length of
  - A syn names this image's own digest and then as many of the others as fit, drawn each time, and says in its last place, held, how many members this image holds. When that is the number of digests the syn is complete; a member that a complete syn does not mention is one its sender does not know, and the answer carries it from the start. A syn that names fewer is incomplete, and a member it does not mention is left alone: it may be known to the sender and only not drawn. A digest of a member that the receiver does not know is asked for in either case. The syn of an observer, which names no sender, is always taken as complete whatever its last place says: an observer is in no table and hears no syns, so nobody else would ever tell it of a member it did not name, and everything it leaves out is sent from the start, over several rounds as for any newcomer.
  - An ack takes the requests first but no more than half of the budget while deltas are owed, then the deltas; an ack2 takes deltas. The deltas are packed in the order of what the other side lacks, those it does not know first, and a delta that does not fit is cut after its last entry that does, with the version of that entry as its maxVersion. A member whose first entry does not fit is left out and the next is tried. What is left out is asked for again, by the next syn.
  - A key whose entry would not fit the smallest ack that can carry it is refused when it is written (GossipEntryTooLarge).
+ - A key is deleted with Gossiper>>removeStateAt:, which leaves a tombstone, an entry of two places, [ key, version ]. It is kept for the grace period of the gossiper by each image that learns of it and then cleared away, and the lastGcVersion of the member rises to its version; whoever stands behind that mark is sent the state from the start. No time travels. A key that is not there, or is deleted already, is not deleted again and counts no version. The protocol legacy cannot delete (#canRemoveKeys).
 
 A message is that Array and nothing else: it is built here, written by STON, read back by STON and compared here, with no object of this package in between (the message classes and GossipEndpoints are the other protocol's). The heartbeat is a counter of its own and travels in the digests; a delta carries the heartbeat its member has, to be read like that of a digest, but a heartbeat alone never makes one. A value has to be plain data - a String, an Integer, a Boolean, nil, an Array or a Dictionary of these. A value that is not is refused when it is written (Gossiper>>stateAt:put:), and a GossipListValue is not supported at all.
 
@@ -83,6 +84,12 @@ GossipScuttlebuttProtocol >> addressFrom: aByteArray [
 GossipScuttlebuttProtocol >> beat [
 
 	self table beat
+]
+
+{ #category : 'testing' }
+GossipScuttlebuttProtocol >> canRemoveKeys [
+
+	^ true
 ]
 
 { #category : 'accessing' }
@@ -317,6 +324,13 @@ GossipScuttlebuttProtocol >> rememberedSenderLimit [
 	over: a line said twice is better than a set that grows with whatever sends."
 
 	^ 256
+]
+
+{ #category : 'gossiping' }
+GossipScuttlebuttProtocol >> removeOwnKey: aString [
+	"A tombstone at the next version, with the moment of this image's clock; nothing, and no version, for a key that is not there or is deleted already."
+
+	self table ownState deleteKey: aString at: gossiper clock now
 ]
 
 { #category : 'gossiping' }
