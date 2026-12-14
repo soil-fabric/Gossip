@@ -7,7 +7,8 @@ Class {
 	#superclass : 'TestCase',
 	#instVars : [
 		'legacy',
-		'plain'
+		'plain',
+		'another'
 	],
 	#category : 'Gossip-Tests',
 	#package : 'Gossip-Tests'
@@ -43,6 +44,7 @@ GossipMixedProtocolTest >> tearDown [
 
 	legacy stop.
 	plain stop.
+	another ifNotNil: [ :each | each stop ].
 	super tearDown
 ]
 
@@ -61,4 +63,49 @@ GossipMixedProtocolTest >> testTheNewImageDropsTheOldOnesDatagramsAndSaysItOnce 
 		         each includesSubstring: 'dropped a datagram' ].
 	self assert: lines size equals: 1.
 	self deny: (plain knowsMember: legacy localEndpoint)
+]
+
+{ #category : 'tests' }
+GossipMixedProtocolTest >> testTheOldImageCountsADatagramOfTheNewOnesAsUnreadableAndKeepsRunning [
+	"The other direction of the window: the old image reads the plain format as a
+	message that it does not understand, counts it and logs it, and goes on. Nothing
+	stops its receive loop, and it takes no part of the datagram for state."
+
+	10 timesRepeat: [
+		plain gossip.
+		20 milliSeconds wait ].
+	50 timesRepeat: [
+		(legacy trafficSnapshot at: 'dropped.unreadable') >= 10 ifFalse: [
+			20 milliSeconds wait ] ].
+	self assert: (legacy trafficSnapshot at: 'dropped.unreadable') >= 10.
+	self assert: (legacy trafficSnapshot at: 'dropped.foreign') equals: 0.
+	self assert: (legacy loggedLines anySatisfy: [ :each |
+			 each includesSubstring: 'could not read a datagram' ]).
+	self deny: (legacy knowsMember: plain localEndpoint)
+]
+
+{ #category : 'tests' }
+GossipMixedProtocolTest >> testTheOldImageStillAnswersItsOwnProtocolAfterwards [
+	"After a run of datagrams it cannot read, a peer that speaks its own protocol
+	is still heard and answered."
+
+	10 timesRepeat: [
+		plain gossip.
+		20 milliSeconds wait ].
+	50 timesRepeat: [
+		(legacy trafficSnapshot at: 'dropped.unreadable') >= 10 ifFalse: [
+			20 milliSeconds wait ] ].
+	another := self newGossiperOnPort: 9163 protocol: #legacy.
+	another seedNodes: { legacy localEndpoint }.
+	another stateAt: 'service.meta' put: '10.0.0.3:81'.
+	legacy seedNodes: { another localEndpoint }.
+	10 timesRepeat: [
+		another gossip.
+		legacy gossip.
+		20 milliSeconds wait ].
+	50 timesRepeat: [
+		(legacy knowsMember: another localEndpoint) ifFalse: [
+			20 milliSeconds wait ] ].
+	self assert: (legacy knowsMember: another localEndpoint).
+	self assert: (another knowsMember: legacy localEndpoint)
 ]
