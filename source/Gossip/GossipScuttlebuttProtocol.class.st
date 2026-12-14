@@ -230,20 +230,29 @@ GossipScuttlebuttProtocol >> process: aMessage from: anEndpoint [
 { #category : 'decoding' }
 GossipScuttlebuttProtocol >> processAck: anArray [
 
-	| ack2 sender |
+	| packer sender |
 	self table applyDeltas: (anArray at: 6).
-	ack2 := (self headOfKind: 'ack2')
-	        , { (self table answerAckDigests: (anArray at: 5)) }.
 	sender := (anArray at: 4) ifNil: [ ^ self ].
-	gossiper sendMessage: ack2 to: (self endpointFrom: sender)
+	packer := GossipPacker
+		          budget: gossiper budget
+		          head: (self headOfKind: 'ack2')
+		          parts: 1
+		          tail: #(  ).
+	self table packAnswerToAckDigests: (anArray at: 5) with: packer.
+	gossiper sendMessage: packer message to: (self endpointFrom: sender)
 ]
 
 { #category : 'decoding' }
 GossipScuttlebuttProtocol >> processSyn: anArray from: anEndpoint [
 
-	| answer ack sender |
-	answer := self table answerSynDigests: (anArray at: 5).
-	ack := (self headOfKind: 'ack') , { answer first. answer second }.
+	| packer ack sender |
+	packer := GossipPacker
+		          budget: gossiper budget
+		          head: (self headOfKind: 'ack')
+		          parts: 2
+		          tail: #(  ).
+	self table packAnswerToSynDigests: (anArray at: 5) with: packer.
+	ack := packer message.
 	sender := anArray at: 4.
 	sender
 		ifNil: [ gossiper reply: ack to: anEndpoint ]

@@ -14,7 +14,8 @@ Class {
 		'traffic',
 		'protocol',
 		'cluster',
-		'budget'
+		'budget',
+		'random'
 	],
 	#classInstVars : [
 		'instance'
@@ -332,6 +333,19 @@ Gossiper >> gossipTargetCount [
 	is the whole point of gossip."
 
 	^ 3
+]
+
+{ #category : 'accessing' }
+Gossiper >> random [
+	"Where the choices come from that are not whom to talk to: in what order a datagram is packed among members that are alike. Made when it is first asked for, which in a simulation is inside the component, where a Random is seeded from the run; a test sets one with a seed."
+
+	^ random ifNil: [ random := Random new ]
+]
+
+{ #category : 'accessing' }
+Gossiper >> random: aRandom [
+
+	random := aRandom
 ]
 
 { #category : 'gossiping' }

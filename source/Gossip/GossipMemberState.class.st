@@ -175,6 +175,13 @@ GossipMemberState >> maxVersion [
 	^ maxVersion
 ]
 
+{ #category : 'reading' }
+GossipMemberState >> numberOfEntriesAfter: aVersion [
+	"How many entries a reader who stands at that version lacks."
+
+	^ entries count: [ :each | each first > aVersion ]
+]
+
 { #category : 'printing' }
 GossipMemberState >> printOn: aStream [
 

@@ -7,10 +7,12 @@ How a digest is read ([ address, generation, heartbeat, maxVersion, lastGcVersio
  - the member is this one: the other side is told what it lacks as for any member, and nothing is taken over from it; the state of a member is written by that member alone;
  - the other side has a lower generation, or does not know the member: a delta from the start, which replaces what it has;
  - the other side has a higher generation, or this one does not know the member: it is asked for, by an own digest in the answer (a member not known counts as generation 0);
- - the same generation: a higher heartbeat is taken over and stamps the member as seen, and then the versions decide: a delta of what is above the other side's, a request if the other side is ahead, nothing if they are level.
+ - the same generation: a higher heartbeat is taken over and stamps the member as seen, and then the versions decide: if the maxVersion and the lastGcVersion of the other side are both below this one's lastGcVersion, a delta from the start (the other side has missed deletions that are cleared away here; one that already has the mark, as after the first piece of a delta that was cut, is not started over again); otherwise a delta of what is above the other side's maxVersion, a request if the other side is ahead, nothing if they are level.
 The heartbeat decides nothing about deltas. A cluster at rest, where the heartbeats move and the versions do not, answers every digest with nothing.
 
-How a delta is applied: a lower generation than held is out of date and dropped; a higher one, or the first one, starts a copy of its own; then the heartbeat as for a digest; a delta whose range begins above what is held is dropped, because a piece before it is missing; and what is above the held version is written in order, the highest version of the copy following the delta and never going down. The tombstones and the budget of a datagram come with the steps that follow; the lastGcVersion is carried and always 0 until then.
+How a delta is applied: a lower generation than held is out of date and dropped; a higher one, or the first one, starts a copy of its own; then the heartbeat as for a digest; a delta whose range begins above what is held is dropped, because a piece before it is missing; and what is above the held version is written in order, the highest version of the copy following the delta and never going down. A copy is started over by a delta only if it begins at 0 and has a lastGcVersion above the copy's own lastGcVersion and above its maxVersion; the mark is taken over with it. The tombstones come with the step that follows; the lastGcVersion is carried and always 0 until then.
+
+The budget of a datagram (Gossiper>>budget) is kept by packing the answers (#packAnswerToSynDigests:with:, #packAnswerToAckDigests:with:) into a GossipPacker. The deltas are packed in the order of what the other side lacks: the members it does not know first, then the one with most entries missing, a draw among the ones that are alike (Gossiper>>random). A delta that does not fit whole is cut after its last entry that does, and its maxVersion is the version of that entry; if not even the first entry fits, the member is left out and the next is tried. What was left out is asked for again in the next round. The requests of an answer to a syn come first but take at most half of the budget as long as deltas are owed.
 
 A member that a syn does not mention is one the sender does not know, and gets a delta from the start. That holds while a syn names everything the sender knows.
 
@@ -43,30 +45,23 @@ GossipMemberTable >> addresses [
 
 { #category : 'answering' }
 GossipMemberTable >> answerAckDigests: aCollection [
-	"What the sender of an ack still lacks, as deltas. What this one lacks it asks for in the next round: an ack2 carries no digests."
+	"What the sender of an ack still lacks, all of it, as deltas, with no regard to the size of a datagram (that is #packAnswerToAckDigests:with:). What this one lacks it asks for in the next round: an ack2 carries no digests."
 
-	| deltas |
-	deltas := OrderedCollection new.
-	aCollection do: [ :each |
-		self compare: each requests: nil deltas: deltas ].
-	^ deltas asArray
+	^ ((self owedByAckDigests: aCollection) collect: [ :each |
+		   each first deltaAfter: each second ]) asArray
 ]
 
 { #category : 'answering' }
 GossipMemberTable >> answerSynDigests: aCollection [
-	"What the answer to a syn holds: the digests of what this one lacks or is behind in, and the deltas of what the sender lacks, as an array of the two."
+	"What the answer to a syn holds if nothing were left out: the digests of what this one lacks or is behind in, and the deltas of what the sender lacks, as an array of the two. What goes in a datagram is #packAnswerToSynDigests:with:."
 
-	| requests deltas mentioned |
+	| requests owed |
 	requests := OrderedCollection new.
-	deltas := OrderedCollection new.
-	mentioned := Set new.
-	aCollection do: [ :each |
-		mentioned add: (each at: 1).
-		self compare: each requests: requests deltas: deltas ].
-	members keysAndValuesDo: [ :address :member |
-		(mentioned includes: address) ifFalse: [
-			deltas add: (member deltaAfter: 0) ] ].
-	^ { requests asArray. deltas asArray }
+	owed := self owedBySynDigests: aCollection requests: requests.
+	^ {
+		  requests asArray.
+		  (owed collect: [ :each | each first deltaAfter: each second ])
+			  asArray }
 ]
 
 { #category : 'applying' }
@@ -102,13 +97,16 @@ GossipMemberTable >> applyDeltas: aCollection [
 
 { #category : 'applying' }
 GossipMemberTable >> applyEntriesOf: aDelta to: aMember against: oldValues [
-	"The part of a delta that is about the keys: dropped if a piece before it is missing, started over if the member has cleared what this copy holds, and otherwise everything above the version held."
+	"The part of a delta that is about the keys: dropped if a piece before it is missing, and otherwise everything above the version held. A delta that carries a lastGcVersion above what this copy has and above its maxVersion says that the member has cleared away what this copy may still hold: it starts the copy over if it begins at 0, and is dropped if it does not, since the piece before it is missing. A copy that has already taken over the mark, as it does with the first piece of a delta that was cut, is not started over by the pieces after it. A lastGcVersion above what this copy has but not above its maxVersion is no reason to start over: everything up to it was seen here."
 
-	| from |
+	| from lastGc |
 	from := aDelta at: 4.
+	lastGc := aDelta at: 6.
 	from > aMember maxVersion ifTrue: [ ^ self ].
-	(from = 0 and: [ aMember maxVersion < (aDelta at: 6) ]) ifTrue: [
-		aMember discardEntries ].
+	(lastGc > aMember lastGcVersion and: [ lastGc > aMember maxVersion ])
+		ifTrue: [
+			from = 0 ifFalse: [ ^ self ].
+			aMember discardEntries ].
 	(aDelta at: 7)
 		select: [ :each | (each at: 2) > aMember maxVersion ]
 		thenDo: [ :each |
@@ -140,8 +138,8 @@ GossipMemberTable >> clock [
 ]
 
 { #category : 'answering' }
-GossipMemberTable >> compare: aDigest requests: requests deltas: deltas [
-	"One digest of the other side against this one's copy, by the rules above. Requests may be nil, where there is no way to make one. About this image itself the other side is told what it lacks like about any member, and nothing is taken over or asked for: the state of a member is written by that member alone."
+GossipMemberTable >> compare: aDigest requests: requests owed: owed [
+	"One digest of the other side against this one's copy, by the rules above. Requests may be nil, where there is no way to make one. What the other side lacks is added to owed, as an array of the member, the version the delta is to start above and whether the other side does not know the member at all. About this image itself the other side is told what it lacks like about any member, and nothing is taken over or asked for: the state of a member is written by that member alone."
 
 	| address member generation version isOwn |
 	address := aDigest at: 1.
@@ -152,16 +150,16 @@ GossipMemberTable >> compare: aDigest requests: requests deltas: deltas [
 	generation := aDigest at: 2.
 	generation > member generation ifTrue: [
 		^ isOwn ifFalse: [ self request: member into: requests ] ].
-	generation < member generation ifTrue: [
-		^ deltas add: (member deltaAfter: 0) ].
+	generation < member generation ifTrue: [ ^ owed add: { member. 0. true } ].
 	isOwn ifFalse: [
 		(member catchHeartbeatUpTo: (aDigest at: 3)) ifTrue: [
 			member seenAt: self clock now ] ].
 	version := aDigest at: 4.
-	version < member lastGcVersion ifTrue: [
-		^ deltas add: (member deltaAfter: 0) ].
+	(version < member lastGcVersion and: [
+		 (aDigest at: 5) < member lastGcVersion ]) ifTrue: [
+		^ owed add: { member. 0. false } ].
 	version < member maxVersion ifTrue: [
-		^ deltas add: (member deltaAfter: version) ].
+		^ owed add: { member. version. false } ].
 	(version > member maxVersion and: [ isOwn not ]) ifTrue: [
 		self request: member into: requests ]
 ]
@@ -233,6 +231,44 @@ GossipMemberTable >> memberAt: anAddress ifAbsent: aBlock [
 	^ members at: anAddress ifAbsent: aBlock
 ]
 
+{ #category : 'answering' }
+GossipMemberTable >> owedByAckDigests: aCollection [
+
+	| owed |
+	owed := OrderedCollection new.
+	aCollection do: [ :each |
+		self compare: each requests: nil owed: owed ].
+	^ owed
+]
+
+{ #category : 'answering' }
+GossipMemberTable >> owedBySynDigests: aCollection requests: requests [
+	"What the sender of a syn lacks, and into requests what this one lacks of it. A member that the syn does not mention is one the sender does not know."
+
+	| owed mentioned |
+	owed := OrderedCollection new.
+	mentioned := Set new.
+	aCollection do: [ :each |
+		mentioned add: (each at: 1).
+		self compare: each requests: requests owed: owed ].
+	members keysAndValuesDo: [ :address :member |
+		(mentioned includes: address) ifFalse: [ owed add: { member. 0. true } ] ].
+	^ owed
+]
+
+{ #category : 'answering' }
+GossipMemberTable >> owedItem: anItem comesBefore: anotherItem [
+	"The order the deltas are packed in. An item is an owed (the member, the version to start above, whether the other side does not know the member), the number of entries the other side lacks of it and a number drawn for it: the members the other side does not know come first, then the one with most missing, and among the ones that are alike the draw decides."
+
+	| unknown otherUnknown |
+	unknown := anItem first third.
+	otherUnknown := anotherItem first third.
+	unknown = otherUnknown ifFalse: [ ^ unknown ].
+	anItem second = anotherItem second ifFalse: [
+		^ anItem second > anotherItem second ].
+	^ anItem third <= anotherItem third
+]
+
 { #category : 'accessing' }
 GossipMemberTable >> ownAddress [
 
@@ -249,6 +285,59 @@ GossipMemberTable >> ownState [
 		  GossipMemberState
 			  address: self ownAddress
 			  generation: gossiper generation ]
+]
+
+{ #category : 'answering' }
+GossipMemberTable >> packAnswerToAckDigests: aCollection with: aPacker [
+	"What the sender of an ack lacks, as far as the datagram takes it: the first part of the packer is the deltas."
+
+	self
+		packOwed: (self owedByAckDigests: aCollection)
+		with: aPacker
+		part: 1
+]
+
+{ #category : 'answering' }
+GossipMemberTable >> packAnswerToSynDigests: aCollection with: aPacker [
+	"The answer to a syn as far as the datagram takes it: the requests in the first part of the packer and the deltas in the second. The requests are small and come first, but while there are deltas to send they take no more than half the budget; one that is left out is made again in the next round."
+
+	| requests owed |
+	requests := OrderedCollection new.
+	owed := self owedBySynDigests: aCollection requests: requests.
+	self
+		packRequests: requests
+		with: aPacker
+		part: 1
+		limit: (owed isEmpty
+				 ifTrue: [ aPacker budget ]
+				 ifFalse: [ aPacker budget // 2 ]).
+	self packOwed: owed with: aPacker part: 2
+]
+
+{ #category : 'answering' }
+GossipMemberTable >> packOwed: owed with: aPacker part: anIndex [
+	"The deltas that are owed, in the order of #owedItem:comesBefore:, each as much of it as the datagram takes. One of which not even the first entry fits is left out, and the next is tried."
+
+	| ordered |
+	ordered := (owed collect: [ :each |
+		            {
+			            each.
+			            (each first numberOfEntriesAfter: each second).
+			            gossiper random next } ]) sorted: [ :a :b |
+		           self owedItem: a comesBefore: b ].
+	ordered do: [ :each |
+		aPacker
+			addDeltaOf: each first first
+			after: each first second
+			to: anIndex ]
+]
+
+{ #category : 'answering' }
+GossipMemberTable >> packRequests: aCollection with: aPacker part: anIndex limit: aSize [
+	"In an order drawn each time, so that the requests that do not fit are not always the same."
+
+	(aCollection asArray shuffledBy: gossiper random) do: [ :each |
+		aPacker add: each to: anIndex limit: aSize ]
 ]
 
 { #category : 'test support' }
