@@ -70,6 +70,62 @@ GossipPacker >> add: anItem to: aPartIndex limit: aSize [
 	^ true
 ]
 
+{ #category : 'adding' }
+GossipPacker >> addDeltaOf: aMemberState after: aVersion to: aPartIndex [
+	"The node delta of a member for a reader that stands at that version, as much of it as fits the budget, in the part with that index. The entries go in ascending order of their version; the delta ends at the last one that fits, and its maxVersion is the version of that entry, so that what is missing is the newest end and never a piece in the middle. A delta that has all of them has the maxVersion of the member. The maxVersion has digits that the size depends on, which is why every length is counted with the maxVersion that delta would have if it ended there.
+
+Answers whether a delta was added. It is not when the first entry does not fit: the member is left out of this datagram and the caller goes on with the next one. A member that has no entry to give is added if its head fits."
+
+	| entries part comma remaining count entriesSize fitting fittingMax total next |
+	entries := aMemberState entriesAfter: aVersion.
+	part := parts at: aPartIndex.
+	comma := part isEmpty
+		         ifTrue: [ 0 ]
+		         ifFalse: [ 1 ].
+	remaining := budget - size - comma.
+	count := entries size.
+	fitting := 0.
+	fittingMax := aMemberState maxVersion.
+	entriesSize := 0.
+	total := self
+		         sizeOfDeltaHeadOf: aMemberState
+		         after: aVersion
+		         upTo: fittingMax.
+	count = 0 ifTrue: [
+		total > remaining ifTrue: [ ^ false ] ].
+	next := 1.
+	[ next <= count ] whileTrue: [ | entry max candidate |
+		entry := entries at: next.
+		entriesSize := entriesSize + (self class sizeOf: entry) + (next = 1
+			                ifTrue: [ 0 ]
+			                ifFalse: [ 1 ]).
+		max := next = count
+			       ifTrue: [ aMemberState maxVersion ]
+			       ifFalse: [ entry at: 2 ].
+		candidate := (self
+			              sizeOfDeltaHeadOf: aMemberState
+			              after: aVersion
+			              upTo: max) + entriesSize.
+		candidate > remaining
+			ifTrue: [ next := count + 1 ]
+			ifFalse: [
+				fitting := next.
+				fittingMax := max.
+				total := candidate.
+				next := next + 1 ] ].
+	(count > 0 and: [ fitting = 0 ]) ifTrue: [ ^ false ].
+	part add: {
+			aMemberState address.
+			aMemberState generation.
+			aMemberState heartbeat.
+			aVersion.
+			fittingMax.
+			aMemberState lastGcVersion.
+			(entries first: fitting) }.
+	size := size + total + comma.
+	^ true
+]
+
 { #category : 'accessing' }
 GossipPacker >> budget [
 
@@ -116,4 +172,18 @@ GossipPacker >> size [
 	"The length of the text of the message as it is now."
 
 	^ size
+]
+
+{ #category : 'measuring' }
+GossipPacker >> sizeOfDeltaHeadOf: aMemberState after: aVersion upTo: aMaxVersion [
+	"The size of a node delta of that member with no entries, whose range ends at that version: everything of it but the entries."
+
+	^ self class sizeOf: {
+			  aMemberState address.
+			  aMemberState generation.
+			  aMemberState heartbeat.
+			  aVersion.
+			  aMaxVersion.
+			  aMemberState lastGcVersion.
+			  Array new }
 ]
