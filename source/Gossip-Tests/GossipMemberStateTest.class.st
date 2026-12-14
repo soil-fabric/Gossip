@@ -73,6 +73,22 @@ GossipMemberStateTest >> testAKeyAbsentHasNoVersionAndNoValue [
 ]
 
 { #category : 'tests' }
+GossipMemberStateTest >> testAValueIsHeldAsATreeOfItsOwn [
+
+	| shared state |
+	shared := { 1. { 2 }. Dictionary new at: 'k' put: { 3 }; yourself }.
+	state := GossipMemberState address: '10.0.0.1:4001' generation: 1.
+	state setKey: 'one' value: shared.
+	state setKey: 'two' value: { shared. shared } version: 5.
+	self assert: (state valueOfKey: 'one' ifAbsent: [ nil ]) equals: shared.
+	self deny: (state valueOfKey: 'one' ifAbsent: [ nil ]) == shared.
+	self deny: (state valueOfKey: 'one' ifAbsent: [ nil ]) second == shared second.
+	self
+		deny: (state valueOfKey: 'two' ifAbsent: [ nil ]) first
+		== (state valueOfKey: 'two' ifAbsent: [ nil ]) second
+]
+
+{ #category : 'tests' }
 GossipMemberStateTest >> testTheHeartbeatAndTheVersionsAreTwoCounters [
 	member beat.
 	member beat.
