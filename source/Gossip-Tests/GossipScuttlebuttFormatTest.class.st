@@ -125,8 +125,9 @@ GossipScuttlebuttFormatTest >> testAMalformedDatagramIsUnreadableAndNotForeign [
 	reader server received: '[2,''alpha'',' from: sender.
 	reader server received: '[2,''alpha'',''bogus'',nil,[]]' from: sender.
 	reader server received: '[2,''alpha'',''syn'',nil]' from: sender.
+	reader server received: '[2,''alpha'',''syn'',nil,[]]' from: sender.
 	self assert: reader readMessages isEmpty.
-	self assert: (reader trafficSnapshot at: 'dropped.unreadable') equals: 3.
+	self assert: (reader trafficSnapshot at: 'dropped.unreadable') equals: 4.
 	self assert: (reader trafficSnapshot at: 'dropped.foreign') equals: 0
 ]
 
@@ -134,6 +135,8 @@ GossipScuttlebuttFormatTest >> testAMalformedDatagramIsUnreadableAndNotForeign [
 GossipScuttlebuttFormatTest >> testASynCarriesTheDigestsOfWhatIsHeld [
 
 	| digest |
+	self assert: self syn size equals: 6.
+	self assert: self syn sixth equals: 1.
 	self assert: self syn fifth size equals: 1.
 	digest := self syn fifth first.
 	self assert: digest size equals: 5.
