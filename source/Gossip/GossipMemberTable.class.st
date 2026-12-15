@@ -441,9 +441,9 @@ GossipMemberTable >> requestUnknown: anAddress into: aCollectionOrNil [
 
 { #category : 'logging' }
 GossipMemberTable >> said: aValue against: anOldValueOrNil [
-	"How a value is put in a line: a scalar outright, a list as the difference. The words are those of the other model's log, and its code says them."
+	"How a value is put in a line: a scalar outright, a list as the difference. The words are those of GossipChangeWording, the same as the other model's log says them."
 
-	^ GossipEndpoints new said: aValue against: anOldValueOrNil
+	^ GossipChangeWording new said: aValue against: anOldValueOrNil
 ]
 
 { #category : 'accessing' }
