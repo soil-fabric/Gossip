@@ -14,7 +14,6 @@ GossipTrafficTest >> newGossiperOnPort: anInteger [
 
 	| gossiper |
 	gossiper := TestGossiper new
-		            protocolName: #legacy;
 		            address: #[ 127 0 0 1 ];
 		            port: anInteger;
 		            yourself.
@@ -112,7 +111,7 @@ GossipTrafficTest >> testAnExchangeCountsEachKind [
 GossipTrafficTest >> testAnUnreadableDatagramIsCountedAsDropped [
 	| a snapshot |
 	a := self newGossiperOnPort: 9111.
-	a server received: '{ #unterminated : ' from: GossipEndpoint example2.
+	a server received: '[ 2, ''default'', #unterminated ' from: GossipEndpoint example2.
 	snapshot := a trafficSnapshot.
 	self assert: (snapshot at: 'dropped.unreadable') equals: 1.
 	self assert: (snapshot at: 'dropped.bufferFilled') equals: 0.

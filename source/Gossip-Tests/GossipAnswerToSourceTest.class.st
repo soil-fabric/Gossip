@@ -20,13 +20,26 @@ GossipAnswerToSourceTest >> setUp [
 
 	super setUp.
 	node := GossipAnsweringGossiper new
-		        protocolName: #legacy;
 		        address: #[ 127 0 0 1 ];
 		        port: 9001;
 		        yourself.
-	node localEndpointState.
+	node recordMember: node localEndpoint values: Dictionary new seenAt: nil.
 	named := GossipEndpoint address: #[ 10 11 0 2 ] port: 19999.
 	source := GossipEndpoint address: #[ 10 10 0 4 ] port: 40123
+]
+
+{ #category : 'running' }
+GossipAnswerToSourceTest >> synNaming: anEndpointOrNil [
+	"What an image sends that names itself, or an observer that names nobody: no
+	digests and, with them, nothing to say about the members it holds."
+
+	^ {
+		  GossipScuttlebuttProtocol formatVersion.
+		  node cluster.
+		  'syn'.
+		  (anEndpointOrNil ifNotNil: [ node protocol wireEndpoint: anEndpointOrNil ]).
+		  #(  ).
+		  0 }
 ]
 
 { #category : 'tests' }
@@ -34,23 +47,14 @@ GossipAnswerToSourceTest >> testASynNamingItsSenderIsAnsweredThere [
 	"what a member does, unchanged: behind a port mapping the source is not an
 	address that can be answered"
 
-	node
-		receivedMessage: (GossipSynMessage new
-				 sender: named;
-				 digests: #(  );
-				 yourself)
-		from: source.
+	node receivedMessage: (self synNaming: named) from: source.
 	self assert: node answers asArray equals: { #send -> named }
 ]
 
 { #category : 'tests' }
 GossipAnswerToSourceTest >> testASynNamingNobodyIsAnsweredWhereItCameFrom [
 
-	node
-		receivedMessage: (GossipSynMessage new
-				 digests: #(  );
-				 yourself)
-		from: source.
+	node receivedMessage: (self synNaming: nil) from: source.
 	self assert: node answers asArray equals: { #reply -> source }
 ]
 
@@ -59,10 +63,6 @@ GossipAnswerToSourceTest >> testAnsweringTheSourceTeachesTheNodeNothing [
 	"the node still does not learn who asked: there is no sender, and no state
 	about it in the syn"
 
-	node
-		receivedMessage: (GossipSynMessage new
-				 digests: #(  );
-				 yourself)
-		from: source.
-	self assert: node endpoints keys asArray equals: { node localEndpoint }
+	node receivedMessage: (self synNaming: nil) from: source.
+	self assert: node memberEndpoints asArray equals: { node localEndpoint }
 ]
