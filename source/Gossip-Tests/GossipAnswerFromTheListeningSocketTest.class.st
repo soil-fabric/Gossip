@@ -19,13 +19,11 @@ GossipAnswerFromTheListeningSocketTest >> setUp [
 
 	super setUp.
 	node := Gossiper new
-		        protocolName: #legacy;
 		        address: #[ 127 0 0 1 ];
 		        port: 19811;
 		        yourself.
 	node stateAt: 'service.apptive-base' put: '10.10.0.6:3601'.
 	observer := GossipListeningObserver new
-		            protocolName: #legacy;
 		            address: #[ 127 0 0 1 ];
 		            port: 19812;
 		            seedNodes: { node localEndpoint };
@@ -47,7 +45,7 @@ GossipAnswerFromTheListeningSocketTest >> testTheAnswerComesFromTheSocketTheQues
 
 	observer gossip.
 	300 milliSeconds wait.
-	self assert: (observer endpoints includesKey: node localEndpoint).
+	self assert: (observer knowsMember: node localEndpoint).
 	self assert: observer sources notEmpty.
 	self assert: (observer sources allSatisfy: [ :each | each port = 19811 ])
 ]
