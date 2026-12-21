@@ -49,15 +49,16 @@ GossipRestartDevsTest >> addHost: aString with: aGossiper [
 { #category : 'running' }
 GossipRestartDevsTest >> generationOfAAt: aGossiper [
 
-	^ (aGossiper endpoints endpointStateAt: endpointA ifAbsent: [ ^ nil ])
-		  generation
+	^ (aGossiper protocol table
+		   memberAt: (aGossiper protocol wireEndpoint: endpointA)
+		   ifAbsent: [ ^ nil ]) generation
 ]
 
 { #category : 'running' }
 GossipRestartDevsTest >> gossiperOn: aPort [
 
 	| gossiper |
-	gossiper := DevsGossiper new protocolName: #legacy; yourself.
+	gossiper := DevsGossiper new.
 	gossiper
 		address: #[ 127 0 0 1 ];
 		port: aPort;
@@ -129,8 +130,8 @@ GossipRestartDevsTest >> testTheReturnedMemberIsOneMemberAgain [
 
 	self runRounds: 10 from: 0 doing: [ :round |
 		round = 4 ifTrue: [ gossA restart ] ].
-	self assert: gossB endpoints keys size equals: 2.
-	self assert: (gossB endpoints includesKey: endpointA)
+	self assert: gossB memberEndpoints size equals: 2.
+	self assert: (gossB knowsMember: endpointA)
 ]
 
 { #category : 'tests' }
@@ -144,9 +145,10 @@ GossipRestartDevsTest >> testWhatTheReturnedMemberSaysReplacesWhatWasHeld [
 			gossA restart.
 			gossA stateAt: 'service.test' put: 'after' ] ].
 	self
-		assert:
-		((gossB endpoints endpointStateAt: endpointA) applicationStateAt:
-			 'service.test') value
+		assert: (gossB
+				 valueOfKey: 'service.test'
+				 atMember: endpointA
+				 ifAbsent: [ nil ])
 		equals: 'after'
 ]
 

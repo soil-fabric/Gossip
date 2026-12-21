@@ -63,9 +63,9 @@ GossipObserverDevsTest >> setUp [
 	endpointA := GossipEndpoint address: #[ 127 0 0 1 ] port: 9001.
 	endpointB := GossipEndpoint address: #[ 127 0 0 1 ] port: 9002.
 	endpointObserver := GossipEndpoint address: #[ 127 0 0 1 ] port: 9003.
-	gossA := DevsGossiper new protocolName: #legacy; yourself.
-	gossB := DevsGossiper new protocolName: #legacy; yourself.
-	observer := GossipDevsObserver new protocolName: #legacy; yourself.
+	gossA := DevsGossiper new.
+	gossB := DevsGossiper new.
+	observer := GossipDevsObserver new.
 	gossA
 		address: #[ 127 0 0 1 ];
 		port: 9001;
@@ -81,8 +81,8 @@ GossipObserverDevsTest >> setUp [
 		port: 9003;
 		seedNodes: { endpointA. endpointB };
 		devsServer: (self addHost: '9003' with: observer).
-	gossA stateAt: #type put: #base.
-	gossB stateAt: #type put: #metabase.
+	gossA stateAt: 'type' put: 'base'.
+	gossB stateAt: 'type' put: 'metabase'.
 	"What the observer says arrives late, so that there is a converged table to
 	read by the time it is heard - the one run has to stand in for rounds that
 	come later."
@@ -101,11 +101,11 @@ GossipObserverDevsTest >> testItIsInNobodysTable [
 	gossB gossip.
 	observer gossip.
 	self runSimulationFor: 60.
-	self assert: (observer endpoints includesKey: endpointA).
-	self deny: (gossA endpoints includesKey: endpointObserver).
-	self deny: (gossB endpoints includesKey: endpointObserver).
-	self assert: gossA endpoints keys size equals: 2.
-	self assert: gossB endpoints keys size equals: 2
+	self assert: (observer knowsMember: endpointA).
+	self deny: (gossA knowsMember: endpointObserver).
+	self deny: (gossB knowsMember: endpointObserver).
+	self assert: gossA memberEndpoints size equals: 2.
+	self assert: gossB memberEndpoints size equals: 2
 ]
 
 { #category : 'tests' }
@@ -117,14 +117,14 @@ GossipObserverDevsTest >> testItReadsTheWholeTable [
 	gossB gossip.
 	observer gossip.
 	self runSimulationFor: 60.
-	self assert: (observer endpoints keys asSet) equals: { endpointA. endpointB } asSet.
+	self assert: observer memberEndpoints asSet equals: { endpointA. endpointB } asSet.
 	self
-		assert: ((observer endpoints endpointStateAt: endpointA) applicationStateAt: #type) value
-		equals: #base.
+		assert: (observer valueOfKey: 'type' atMember: endpointA ifAbsent: [ nil ])
+		equals: 'base'.
 	self
-		assert: ((observer endpoints endpointStateAt: endpointB) applicationStateAt: #type) value
-		equals: #metabase.
-	self assert: (observer endpoints endpointStateAt: endpointA) lastSeen notNil
+		assert: (observer valueOfKey: 'type' atMember: endpointB ifAbsent: [ nil ])
+		equals: 'metabase'.
+	self assert: (observer lastSeenOfMember: endpointA) notNil
 ]
 
 { #category : 'tests' }
@@ -144,5 +144,5 @@ GossipObserverDevsTest >> testWhenItsNodeIsGoneItReadsFromAnother [
 	observer gossip.
 	self deny: observer node equals: first.
 	self runSimulationFor: 60.
-	self assert: (observer endpoints keys asSet) equals: { endpointA. endpointB } asSet
+	self assert: observer memberEndpoints asSet equals: { endpointA. endpointB } asSet
 ]
