@@ -11,7 +11,8 @@ Class {
 { #category : 'running' }
 GossiperTest >> setUp [ 
 	super setUp.
-	gossiper := TestGossiper new 
+	gossiper := TestGossiper new
+		protocolName: #legacy;
 		port: 9000;
 		start
 ]

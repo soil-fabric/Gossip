@@ -46,9 +46,9 @@ GossipDevsHardeningTest >> setUp [
 	endpointA := GossipEndpoint address: #[127 0 0 1] port: 9001.
 	endpointB := GossipEndpoint address: #[127 0 0 1] port: 9002.
 
-	gossA := DevsGossiper new.
+	gossA := DevsGossiper new protocolName: #legacy; yourself.
 	gossA address: #[127 0 0 1]; port: 9001; seedNodes: { endpointA. endpointB }; devsServer: serverA.
-	gossB := DevsGossiper new.
+	gossB := DevsGossiper new protocolName: #legacy; yourself.
 	gossB address: #[127 0 0 1]; port: 9002; seedNodes: { endpointA. endpointB }; devsServer: serverB.
 
 	serverA onIncomingDo: [ :message :srv |

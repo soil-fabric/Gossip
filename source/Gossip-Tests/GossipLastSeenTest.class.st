@@ -26,11 +26,13 @@ GossipLastSeenTest >> setUp [
 	super setUp.
 	clock := GossipManualClock from: (DateAndTime year: 2026 month: 9 day: 22).
 	here := Gossiper new
+		protocolName: #legacy;
 		address: #[127 0 0 1];
 		port: 9001;
 		clock: clock;
 		yourself.
 	there := Gossiper new
+		protocolName: #legacy;
 		address: #[127 0 0 1];
 		port: 9002;
 		yourself.

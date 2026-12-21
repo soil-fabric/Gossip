@@ -14,6 +14,7 @@ GossipTrafficTest >> newGossiperOnPort: anInteger [
 
 	| gossiper |
 	gossiper := TestGossiper new
+		            protocolName: #legacy;
 		            address: #[ 127 0 0 1 ];
 		            port: anInteger;
 		            yourself.

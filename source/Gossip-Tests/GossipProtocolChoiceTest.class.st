@@ -65,10 +65,10 @@ GossipProtocolChoiceTest >> testAnUnknownNameIsAnErrorWhenItIsSet [
 ]
 
 { #category : 'tests' }
-GossipProtocolChoiceTest >> testLegacyIsSpokenUntilAnotherIsChosen [
+GossipProtocolChoiceTest >> testScuttlebuttIsSpokenUntilAnotherIsChosen [
 
-	self assert: gossiper protocolName equals: #legacy.
-	self assert: gossiper protocol class equals: GossipLegacyProtocol
+	self assert: gossiper protocolName equals: #scuttlebutt.
+	self assert: gossiper protocol class equals: GossipScuttlebuttProtocol
 ]
 
 { #category : 'tests' }
@@ -83,6 +83,6 @@ GossipProtocolChoiceTest >> testTheNamesAreWhatCanBeChosen [
 GossipProtocolChoiceTest >> testTheProtocolIsNotChangedWhileTheGossiperRuns [
 
 	gossiper start.
-	self should: [ gossiper protocolName: #scuttlebutt ] raise: Error.
-	self assert: gossiper protocolName equals: #legacy
+	self should: [ gossiper protocolName: #legacy ] raise: Error.
+	self assert: gossiper protocolName equals: #scuttlebutt
 ]

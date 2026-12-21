@@ -30,6 +30,7 @@ GossipObserverTest >> answerFrom: anEndpoint [
 GossipObserverTest >> observerWithSeeds: aCollection [
 
 	^ TestGossipObserver new
+		  protocolName: #legacy;
 		  address: #[ 127 0 0 1 ];
 		  port: 9003;
 		  seedNodes: aCollection;

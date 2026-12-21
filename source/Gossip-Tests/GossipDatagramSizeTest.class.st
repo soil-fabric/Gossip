@@ -24,6 +24,7 @@ GossipDatagramSizeTest >> ackFor: aCount [
 
 	| other ack |
 	other := Gossiper new
+		         protocolName: #legacy;
 		         address: #[ 10 10 0 6 ];
 		         port: 3601;
 		         yourself.
@@ -46,6 +47,7 @@ GossipDatagramSizeTest >> ackFor: aCount [
 GossipDatagramSizeTest >> setUp [
 	super setUp.
 	gossiper := TestGossiper new
+		            protocolName: #legacy;
 		            address: #[ 127 0 0 1 ];
 		            port: 9001;
 		            yourself.

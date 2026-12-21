@@ -20,6 +20,7 @@ GossipAnswerToSourceTest >> setUp [
 
 	super setUp.
 	node := GossipAnsweringGossiper new
+		        protocolName: #legacy;
 		        address: #[ 127 0 0 1 ];
 		        port: 9001;
 		        yourself.
