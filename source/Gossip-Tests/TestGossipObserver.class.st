@@ -33,5 +33,5 @@ TestGossipObserver >> sentMessages [
 { #category : 'accessing' }
 TestGossipObserver >> sentSyns [
 
-	^ sentMessages select: [ :each | each key isKindOf: GossipSynMessage ]
+	^ sentMessages select: [ :each | each key isArray and: [ (each key at: 3) = 'syn' ] ]
 ]

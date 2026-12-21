@@ -17,12 +17,17 @@ Class {
 
 { #category : 'running' }
 GossipObserverTest >> answerFrom: anEndpoint [
-	"An empty ack, which is what a node that knows nothing new sends."
+	"An empty ack, which is what a node that knows nothing new sends: no sender to
+	answer, no digests asked for, no deltas."
 
 	observer
-		receivedMessage: (GossipAckMessage new
-				 sender: anEndpoint;
-				 yourself)
+		receivedMessage: {
+				GossipScuttlebuttProtocol formatVersion.
+				observer cluster.
+				'ack'.
+				nil.
+				#(  ).
+				#(  ) }
 		from: anEndpoint
 ]
 
@@ -30,7 +35,6 @@ GossipObserverTest >> answerFrom: anEndpoint [
 GossipObserverTest >> observerWithSeeds: aCollection [
 
 	^ TestGossipObserver new
-		  protocolName: #legacy;
 		  address: #[ 127 0 0 1 ];
 		  port: 9003;
 		  seedNodes: aCollection;
@@ -68,16 +72,15 @@ GossipObserverTest >> testAsksOneNodeARound [
 
 { #category : 'tests' }
 GossipObserverTest >> testFirstSynAsksForEverything [
-	"Nothing known means an empty digest, and to an empty digest a node answers
-	with every endpoint it holds. It names no sender: that is the request to be
-	answered where it came from. The sender has no reader of its own - hence
-	instVarNamed:."
+	"Nothing known means no digest, and to a syn without one a node answers with
+	every member it holds. It names no sender: that is the request to be answered
+	where it came from."
 
 	| syn |
 	observer gossip.
 	syn := observer sentSyns first key.
-	self assert: syn digests isEmpty.
-	self assert: (syn instVarNamed: #sender) isNil
+	self assert: (syn at: 5) isEmpty.
+	self assert: (syn at: 4) isNil
 ]
 
 { #category : 'tests' }
@@ -86,7 +89,7 @@ GossipObserverTest >> testHasNoEntryOfItsOwn [
 	its first round; an observer never does, and refuses to."
 
 	observer gossip.
-	self assert: observer endpoints isEmpty.
+	self assert: observer memberEndpoints isEmpty.
 	self should: [ observer localEndpointState ] raise: Error
 ]
 
@@ -97,7 +100,7 @@ GossipObserverTest >> testLearnedNodesAreAsked [
 
 	| learned |
 	learned := GossipEndpoint address: #[ 127 0 0 1 ] port: 9004.
-	observer endpoints newEndpointStateFor: learned.
+	observer recordMember: learned values: Dictionary new seenAt: nil.
 	self assert: (observer candidateNodes includes: learned).
 	self deny: (observer candidateNodes includes: observer localEndpoint)
 ]
