@@ -55,10 +55,12 @@ GossipExampleExchange >> initialize [
 
 	super initialize.
 	a := Gossiper new
+		     protocolName: #legacy;
 		     address: #[ 10 0 0 1 ];
 		     port: 4001;
 		     yourself.
 	b := Gossiper new
+		     protocolName: #legacy;
 		     address: #[ 10 0 0 2 ];
 		     port: 4002;
 		     yourself.

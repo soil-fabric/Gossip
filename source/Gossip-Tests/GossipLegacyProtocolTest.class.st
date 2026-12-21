@@ -33,6 +33,7 @@ GossipLegacyProtocolTest >> testAWrittenMessageIsReadBack [
 
 	| reader |
 	reader := GossipMessageKeepingGossiper new
+		          protocolName: #legacy;
 		          address: #[ 10 0 0 3 ];
 		          port: 4003;
 		          yourself.

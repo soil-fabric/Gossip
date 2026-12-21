@@ -317,10 +317,10 @@ Gossiper >> printOn: aStream [
 
 { #category : 'accessing' }
 Gossiper >> protocol [
-	"What this gossiper says and how: the legacy protocol until another is chosen
-	by #protocolName:."
+	"What this gossiper says and how: the scuttlebutt protocol until another is
+	chosen by #protocolName:."
 
-	^ protocol ifNil: [ self installProtocolNamed: #legacy ]
+	^ protocol ifNil: [ self installProtocolNamed: #scuttlebutt ]
 ]
 
 { #category : 'accessing' }
