@@ -64,9 +64,9 @@ GossipObserverBehindNatDevsTest >> setUp [
 	endpointA := GossipEndpoint address: #[ 127 0 0 1 ] port: 9001.
 	endpointB := GossipEndpoint address: #[ 127 0 0 1 ] port: 9002.
 	endpointObserver := GossipEndpoint address: #[ 127 0 0 1 ] port: 9003.
-	gossA := DevsGossiper new protocolName: #legacy; yourself.
-	gossB := DevsGossiper new protocolName: #legacy; yourself.
-	observer := GossipDevsObserver new protocolName: #legacy; yourself.
+	gossA := DevsGossiper new.
+	gossB := DevsGossiper new.
+	observer := GossipDevsObserver new.
 	gossA
 		address: #[ 127 0 0 1 ];
 		port: 9001;
@@ -100,13 +100,16 @@ GossipObserverBehindNatDevsTest >> testAnAnswerToTheNamedAddressDoesNotComeBack 
 	gossA gossip.
 	gossB gossip.
 	observer
-		sendMessage: (GossipSynMessage new
-				 sender: endpointObserver;
-				 digests: #(  );
-				 yourself)
+		sendMessage: {
+				GossipScuttlebuttProtocol formatVersion.
+				observer cluster.
+				'syn'.
+				(observer protocol wireEndpoint: endpointObserver).
+				#(  ).
+				0 }
 		to: endpointA.
 	self runSimulationFor: 60.
-	self assert: observer endpoints isEmpty
+	self assert: observer memberEndpoints isEmpty
 ]
 
 { #category : 'tests' }
@@ -117,9 +120,9 @@ GossipObserverBehindNatDevsTest >> testItReadsTheTableThroughTheGateway [
 	observer gossip.
 	self runSimulationFor: 60.
 	self
-		assert: observer endpoints keys asSet
+		assert: observer memberEndpoints asSet
 		equals: { endpointA. endpointB } asSet.
-	self deny: (gossA endpoints includesKey: endpointObserver).
-	self deny: (gossA endpoints includesKey:
+	self deny: (gossA knowsMember: endpointObserver).
+	self deny: (gossA knowsMember:
 			 (GossipEndpoint address: #[ 127 0 0 1 ] port: 9100))
 ]
