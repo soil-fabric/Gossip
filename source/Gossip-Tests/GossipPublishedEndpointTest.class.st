@@ -19,7 +19,6 @@ Class {
 GossipPublishedEndpointTest >> setUp [
 	super setUp.
 	gossiper := Gossiper new
-		            protocolName: #legacy;
 		            address: #[ 127 0 0 1 ];
 		            port: 1999;
 		            yourself
@@ -39,7 +38,10 @@ GossipPublishedEndpointTest >> testASeedListMayNameTheImageByItsPublishedEndpoin
 		seedNodes: {
 				mine.
 				(GossipEndpoint address: #[ 127 0 0 2 ] port: 3700) }.
-	gossiper localEndpointState.
+	gossiper
+		recordMember: gossiper localEndpoint
+		values: Dictionary new
+		seenAt: nil.
 	self assert: gossiper localEndpoint equals: mine.
 	self deny: (gossiper randomNodes includes: mine)
 ]

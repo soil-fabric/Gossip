@@ -23,12 +23,11 @@ GossiperTargetSelectionTest >> gossiperOnPort: anInteger seeds: aCollection [
 
 	| new |
 	new := Gossiper new
-		       protocolName: #legacy;
 		       address: #[ 127 0 0 1 ];
 		       port: anInteger;
 		       seedNodes: aCollection;
 		       yourself.
-	new localEndpointState.
+	new recordMember: new localEndpoint values: Dictionary new seenAt: nil.
 	^ new
 ]
 
@@ -46,7 +45,8 @@ GossiperTargetSelectionTest >> setUp [
 	gossiper := self gossiperOnPort: 9001 seeds: { seed }.
 	learned := (1 to: 5) collect: [ :each |
 		           GossipEndpoint address: #[ 127 0 0 1 ] port: 9200 + each ].
-	learned do: [ :each | gossiper endpoints newEndpointStateFor: each ]
+	learned do: [ :each |
+		gossiper recordMember: each values: Dictionary new seenAt: nil ]
 ]
 
 { #category : 'tests' }
