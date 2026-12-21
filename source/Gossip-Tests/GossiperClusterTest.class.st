@@ -15,7 +15,8 @@ GossiperClusterTest >> setUp [
 	gossipers := OrderedCollection new.
 	list := GossipEndpoint exampleList.
 	list do: [ :endpoint |
-		gossipers add: (Gossiper new 
+		gossipers add: (Gossiper new
+			protocolName: #legacy;
 			duration: 10 milliSeconds;
 			address: endpoint address; 
 			port: endpoint port;

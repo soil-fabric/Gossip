@@ -19,6 +19,7 @@ Class {
 GossipPublishedEndpointTest >> setUp [
 	super setUp.
 	gossiper := Gossiper new
+		            protocolName: #legacy;
 		            address: #[ 127 0 0 1 ];
 		            port: 1999;
 		            yourself

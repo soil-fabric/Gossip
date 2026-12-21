@@ -19,11 +19,13 @@ GossipAnswerFromTheListeningSocketTest >> setUp [
 
 	super setUp.
 	node := Gossiper new
+		        protocolName: #legacy;
 		        address: #[ 127 0 0 1 ];
 		        port: 19811;
 		        yourself.
 	node stateAt: 'service.apptive-base' put: '10.10.0.6:3601'.
 	observer := GossipListeningObserver new
+		            protocolName: #legacy;
 		            address: #[ 127 0 0 1 ];
 		            port: 19812;
 		            seedNodes: { node localEndpoint };

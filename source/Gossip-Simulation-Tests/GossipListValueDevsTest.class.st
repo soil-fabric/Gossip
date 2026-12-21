@@ -54,11 +54,11 @@ GossipListValueDevsTest >> setUp [
 	endpointB := GossipEndpoint address: #[127 0 0 1] port: 9002.
 	endpointC := GossipEndpoint address: #[127 0 0 1] port: 9003.
 
-	gossA := DevsGossiper new.
+	gossA := DevsGossiper new protocolName: #legacy; yourself.
 	gossA address: #[127 0 0 1]; port: 9001; seedNodes: { endpointA. endpointB. endpointC }; devsServer: serverA.
-	gossB := DevsGossiper new.
+	gossB := DevsGossiper new protocolName: #legacy; yourself.
 	gossB address: #[127 0 0 1]; port: 9002; seedNodes: { endpointA. endpointB. endpointC }; devsServer: serverB.
-	gossC := DevsGossiper new.
+	gossC := DevsGossiper new protocolName: #legacy; yourself.
 	gossC address: #[127 0 0 1]; port: 9003; seedNodes: { endpointA. endpointB. endpointC }; devsServer: serverC.
 
 	serverA onIncomingDo: [ :message :srv |

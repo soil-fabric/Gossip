@@ -23,6 +23,7 @@ GossiperTargetSelectionTest >> gossiperOnPort: anInteger seeds: aCollection [
 
 	| new |
 	new := Gossiper new
+		       protocolName: #legacy;
 		       address: #[ 127 0 0 1 ];
 		       port: anInteger;
 		       seedNodes: aCollection;

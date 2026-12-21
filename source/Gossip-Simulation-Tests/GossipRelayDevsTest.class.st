@@ -60,7 +60,7 @@ GossipRelayDevsTest >> gossipRounds: aNumber [
 GossipRelayDevsTest >> gossiperOn: aPort [
 
 	| gossiper |
-	gossiper := DevsGossiper new.
+	gossiper := DevsGossiper new protocolName: #legacy; yourself.
 	gossiper
 		address: #[ 127 0 0 1 ];
 		port: aPort;

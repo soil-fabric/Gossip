@@ -64,9 +64,9 @@ GossipObserverBehindNatDevsTest >> setUp [
 	endpointA := GossipEndpoint address: #[ 127 0 0 1 ] port: 9001.
 	endpointB := GossipEndpoint address: #[ 127 0 0 1 ] port: 9002.
 	endpointObserver := GossipEndpoint address: #[ 127 0 0 1 ] port: 9003.
-	gossA := DevsGossiper new.
-	gossB := DevsGossiper new.
-	observer := GossipDevsObserver new.
+	gossA := DevsGossiper new protocolName: #legacy; yourself.
+	gossB := DevsGossiper new protocolName: #legacy; yourself.
+	observer := GossipDevsObserver new protocolName: #legacy; yourself.
 	gossA
 		address: #[ 127 0 0 1 ];
 		port: 9001;
