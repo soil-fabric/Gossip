@@ -83,6 +83,35 @@ GossipMemberTableTest >> testADeltaFromAnOlderIncarnationIsDropped [
 ]
 
 { #category : 'tests' }
+GossipMemberTableTest >> testADeltaFromAnOlderIncarnationWithMoreVersionsIsDropped [
+	"The generation decides, not the versions: the old incarnation had written
+	more than the new one has by now, so its versions are above the copy's and
+	would be taken if the delta were read as one about the same incarnation."
+
+	| old |
+	tableA ownState setKey: 'first' value: 1.
+	tableA ownState setKey: 'second' value: 2.
+	tableA ownState setKey: 'third' value: 3.
+	self exchange: tableA with: tableB.
+	old := (tableB memberAt: tableA ownAddress ifAbsent: [ nil ]) deltaAfter: 0.
+	tableA := GossipMemberTable for: a.
+	a restart.
+	tableA ownState setKey: 'after' value: 'restart'.
+	self exchange: tableA with: tableB.
+	tableB applyDeltas: { old }.
+	self
+		assert: ((tableB memberAt: tableA ownAddress ifAbsent: [ nil ])
+				 valueOfKey: 'third'
+				 ifAbsent: [ #gone ])
+		equals: #gone.
+	self
+		assert: ((tableB memberAt: tableA ownAddress ifAbsent: [ nil ])
+				 valueOfKey: 'after'
+				 ifAbsent: [ #gone ])
+		equals: 'restart'
+]
+
+{ #category : 'tests' }
 GossipMemberTableTest >> testADeltaThatLeavesAGapIsDropped [
 	| delta |
 	tableA ownState setKey: 'second' value: 2.
