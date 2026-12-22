@@ -45,8 +45,8 @@ GossipBoundedDatagramsTest >> roundsUntilEveryoneHasEverything: aLimit [
 GossipBoundedDatagramsTest >> testALargeEntryDoesNotKeepTheOthersFromArriving [
 
 	| rounds big |
-	network := GossipLoopbackNetwork clusterOf: 6 protocol: #scuttlebutt.
-	big := network gossipers first budget - (network gossipers first protocol
+	network := GossipLoopbackNetwork clusterOf: 6.
+	big := network gossipers first budget - (network gossipers first
 		        sizeOfAckCarryingKey: 'big'
 		        value: '').
 	network gossipers first stateAt: 'big' put: (String new: big withAll: $B).
@@ -61,7 +61,7 @@ GossipBoundedDatagramsTest >> testALargeEntryDoesNotKeepTheOthersFromArriving [
 GossipBoundedDatagramsTest >> testAMemberWithMoreThanADatagramTakesIsHandedOverInPieces [
 
 	| rounds sizes |
-	network := GossipLoopbackNetwork clusterOf: 2 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 2.
 	1 to: 80 do: [ :each |
 		network gossipers first
 			stateAt: 'data.' , each printString
@@ -79,7 +79,7 @@ GossipBoundedDatagramsTest >> testAMemberWithMoreThanADatagramTakesIsHandedOverI
 GossipBoundedDatagramsTest >> testNoAckAndNoAck2IsOverTheBudgetAndEveryoneEndsUpWithEverything [
 
 	| rounds |
-	network := GossipLoopbackNetwork clusterOf: 8 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 8.
 	self writeEntriesTimes: 15 valueSize: 40.
 	rounds := self roundsUntilEveryoneHasEverything: 150.
 	self assert: rounds <= 150.
@@ -92,7 +92,7 @@ GossipBoundedDatagramsTest >> testNoAckAndNoAck2IsOverTheBudgetAndEveryoneEndsUp
 GossipBoundedDatagramsTest >> testTheBudgetOfTheGossiperIsTheOneThatIsKept [
 
 	| rounds |
-	network := GossipLoopbackNetwork clusterOf: 4 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 4.
 	network gossipers do: [ :each | each budget: 500 ].
 	self writeEntriesTimes: 8 valueSize: 30.
 	rounds := self roundsUntilEveryoneHasEverything: 150.

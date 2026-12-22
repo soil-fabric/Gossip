@@ -101,10 +101,10 @@ GossipObserverBehindNatDevsTest >> testAnAnswerToTheNamedAddressDoesNotComeBack 
 	gossB gossip.
 	observer
 		sendMessage: {
-				GossipScuttlebuttProtocol formatVersion.
+				Gossiper formatVersion.
 				observer cluster.
 				'syn'.
-				(observer protocol wireEndpoint: endpointObserver).
+				(observer wireEndpoint: endpointObserver).
 				#(  ).
 				0 }
 		to: endpointA.

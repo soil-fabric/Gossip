@@ -1,5 +1,5 @@
 "
-How a change of an application value is put into a line of the log: a scalar outright, with the old value if there was one, a list as the difference of what came and what went, cut off after a few. Both protocols say their changes with these words (GossipEndpoints and GossipMemberTable) and neither depends on the model of the other for it, so what the log reads like does not change with the protocol. It holds no state.
+How a change of an application value is put into a line of the log: a scalar outright, with the old value if there was one, a list as the difference of what came and what went, cut off after a few. It holds no state.
 "
 Class {
 	#name : 'GossipChangeWording',

@@ -1,7 +1,7 @@
 "
 Who stamps what a gossiper has seen, and with which clock. Two gossipers on the loopback network, each with a clock of its own: the moment a member was last seen is the moment of the image that saw it, never one that travelled with it.
 
-The rest of what last seen means (a moved heartbeat stamps, the same state repeated does not, a member never heard of has none) is GossipMemberTableTest and GossipProtocolReadersTest.
+The rest of what last seen means (a moved heartbeat stamps, the same state repeated does not, a member never heard of has none) is GossipMemberTableTest and GossipReadersTest.
 "
 Class {
 	#name : 'GossipSeenByTheImageTest',
@@ -21,8 +21,8 @@ GossipSeenByTheImageTest >> setUp [
 
 	super setUp.
 	network := GossipLoopbackNetwork new.
-	here := network addGossiperNumber: 1 protocol: #scuttlebutt.
-	there := network addGossiperNumber: 2 protocol: #scuttlebutt.
+	here := network addGossiperNumber: 1.
+	there := network addGossiperNumber: 2.
 	hereClock := GossipManualClock from: (DateAndTime year: 2026 month: 12 day: 21).
 	here clock: hereClock.
 	there clock: (GossipManualClock from: (DateAndTime year: 1999 month: 1 day: 1)).

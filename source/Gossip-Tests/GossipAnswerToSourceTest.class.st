@@ -34,10 +34,10 @@ GossipAnswerToSourceTest >> synNaming: anEndpointOrNil [
 	digests and, with them, nothing to say about the members it holds."
 
 	^ {
-		  GossipScuttlebuttProtocol formatVersion.
+		  Gossiper formatVersion.
 		  node cluster.
 		  'syn'.
-		  (anEndpointOrNil ifNotNil: [ node protocol wireEndpoint: anEndpointOrNil ]).
+		  (anEndpointOrNil ifNotNil: [ node wireEndpoint: anEndpointOrNil ]).
 		  #(  ).
 		  0 }
 ]

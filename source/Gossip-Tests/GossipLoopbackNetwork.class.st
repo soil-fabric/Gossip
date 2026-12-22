@@ -1,7 +1,7 @@
 "
 A network of gossipers in one image with nothing between them but a queue: what one sends is put in it as the datagram it is, a string, and is handed to the receiver when the test says so. No sockets, no processes, no clock - the order is the order of sending, and a test that wants a round to end calls #deliverAll.
 
-Every datagram is kept, with its kind and size, so that what a cluster says at rest can be read off afterwards. The kind is taken from the text of the datagram, whichever protocol wrote it, so that the same measurement serves both.
+Every datagram is kept, with its kind and size, so that what a cluster says at rest can be read off afterwards. The kind is taken from the text of the datagram.
 "
 Class {
 	#name : 'GossipLoopbackNetwork',
@@ -18,12 +18,12 @@ Class {
 }
 
 { #category : 'instance creation' }
-GossipLoopbackNetwork class >> clusterOf: aCount protocol: aName [
+GossipLoopbackNetwork class >> clusterOf: aCount [
 	"A network with that many gossipers, each of which knows every other as a seed and holds a few keys of its own. Nothing has been sent yet."
 
 	| network |
 	network := self new.
-	1 to: aCount do: [ :index | network addGossiperNumber: index protocol: aName ].
+	1 to: aCount do: [ :index | network addGossiperNumber: index ].
 	network gossipers do: [ :each |
 		each seedNodes: (network gossipers collect: #localEndpoint) ].
 	^ network
@@ -37,24 +37,21 @@ GossipLoopbackNetwork >> addAlias: anEndpoint for: aGossiper [
 ]
 
 { #category : 'adding' }
-GossipLoopbackNetwork >> addGossiperNumber: anIndex protocol: aName [
+GossipLoopbackNetwork >> addGossiperNumber: anIndex [
 
 	^ self
-		  addGossiperNumber: anIndex
-		  protocol: aName
-		  address: { 10. 0. 0. anIndex } asByteArray
+		  addGossiperNumber: anIndex address: { 10. 0. 0. anIndex } asByteArray
 		  port: 4000 + anIndex
 ]
 
 { #category : 'adding' }
-GossipLoopbackNetwork >> addGossiperNumber: anIndex protocol: aName address: anAddress port: aPort [
+GossipLoopbackNetwork >> addGossiperNumber: anIndex address: anAddress port: aPort [
 
 	| gossiper |
 	gossiper := GossipLoopbackGossiper new
 		            network: self;
 		            address: anAddress;
 		            port: aPort;
-		            protocolName: aName;
 		            cluster: 'alpha';
 		            yourself.
 	gossiper stateAt: 'service.base' put: '10.0.0.' , anIndex printString , ':80'.
@@ -65,7 +62,7 @@ GossipLoopbackNetwork >> addGossiperNumber: anIndex protocol: aName address: anA
 ]
 
 { #category : 'adding' }
-GossipLoopbackNetwork >> addObserverNumber: anIndex protocol: aName seeds: aCollection [
+GossipLoopbackNetwork >> addObserverNumber: anIndex seeds: aCollection [
 	"An observer on the network: it takes its rounds with the others and is answered where its syn came from, but it is in no table and not a member."
 
 	| observer |
@@ -73,7 +70,6 @@ GossipLoopbackNetwork >> addObserverNumber: anIndex protocol: aName seeds: aColl
 		            network: self;
 		            address: { 10. 0. 1. anIndex } asByteArray;
 		            port: 5000 + anIndex;
-		            protocolName: aName;
 		            cluster: 'alpha';
 		            seedNodes: aCollection;
 		            yourself.
@@ -160,12 +156,9 @@ GossipLoopbackNetwork >> kindInPlainFormat: aString [
 
 { #category : 'accessing' }
 GossipLoopbackNetwork >> kindOf: aString [
-	"What a datagram is, read from its text: the third place of the plain format, or the class name the other format starts with."
+	"What a datagram is, read from its text: the third place of the plain format."
 
 	aString first = $[ ifTrue: [ ^ self kindInPlainFormat: aString ].
-	(aString beginsWith: 'GossipSynMessage') ifTrue: [ ^ #syn ].
-	(aString beginsWith: 'GossipAckMessage') ifTrue: [ ^ #ack ].
-	(aString beginsWith: 'GossipAck2Message') ifTrue: [ ^ #ack2 ].
 	^ #other
 ]
 

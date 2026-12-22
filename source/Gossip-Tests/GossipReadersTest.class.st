@@ -1,10 +1,9 @@
 "
-What a gossiper answers about its members, for each protocol: who they are, whether one is known, what a key holds there, what the keys under a prefix hold, when one was last seen.
-
-Written once and run for each protocol by a subclass that names it (GossipLegacyReadersTest, GossipScuttlebuttReadersTest), because what Rhizome reads must not depend on which one is spoken. The members are put in by the test writer (Gossiper>>recordMember:values:seenAt:), the way the tests of Rhizome do it: no sockets, no datagrams.
+What a gossiper answers about its members: who they are, whether one is known, what a key holds there, what the version of a key is and when a member was last seen.
 "
+
 Class {
-	#name : 'GossipProtocolReadersTest',
+	#name : 'GossipReadersTest',
 	#superclass : 'TestCase',
 	#instVars : [
 		'gossiper',
@@ -16,27 +15,14 @@ Class {
 	#package : 'Gossip-Tests'
 }
 
-{ #category : 'testing' }
-GossipProtocolReadersTest class >> isAbstract [
-
-	^ self == GossipProtocolReadersTest
-]
-
-{ #category : 'accessing' }
-GossipProtocolReadersTest >> protocolName [
-
-	^ self subclassResponsibility
-]
-
 { #category : 'running' }
-GossipProtocolReadersTest >> setUp [
+GossipReadersTest >> setUp [
 
 	super setUp.
 	clock := GossipManualClock from: (DateAndTime year: 2026 month: 12 day: 12).
 	gossiper := Gossiper new
 		            address: #[ 127 0 0 1 ];
 		            port: 9001;
-		            protocolName: self protocolName;
 		            clock: clock;
 		            yourself.
 	near := GossipEndpoint address: #[ 127 0 0 1 ] port: 9002.
@@ -44,7 +30,7 @@ GossipProtocolReadersTest >> setUp [
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testAKeyHoldsItsValueAtAMember [
+GossipReadersTest >> testAKeyHoldsItsValueAtAMember [
 
 	gossiper
 		recordMember: near
@@ -59,7 +45,7 @@ GossipProtocolReadersTest >> testAKeyHoldsItsValueAtAMember [
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testAKeyIsAbsentAtAnUnknownMemberAndAtAKnownOneAlike [
+GossipReadersTest >> testAKeyIsAbsentAtAnUnknownMemberAndAtAKnownOneAlike [
 
 	gossiper
 		recordMember: near
@@ -80,7 +66,7 @@ GossipProtocolReadersTest >> testAKeyIsAbsentAtAnUnknownMemberAndAtAKnownOneAlik
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testAMemberIsAGossipEndpoint [
+GossipReadersTest >> testAMemberIsAGossipEndpoint [
 
 	gossiper recordMember: near values: Dictionary new seenAt: nil.
 	self
@@ -90,7 +76,7 @@ GossipProtocolReadersTest >> testAMemberIsAGossipEndpoint [
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testAMemberNeverHeardFromIsKnownWithoutATimestamp [
+GossipReadersTest >> testAMemberNeverHeardFromIsKnownWithoutATimestamp [
 
 	gossiper recordMember: near values: Dictionary new seenAt: nil.
 	self assert: (gossiper knowsMember: near).
@@ -98,7 +84,7 @@ GossipProtocolReadersTest >> testAMemberNeverHeardFromIsKnownWithoutATimestamp [
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testAMemberNobodyMentionedIsNotKnown [
+GossipReadersTest >> testAMemberNobodyMentionedIsNotKnown [
 
 	self deny: (gossiper knowsMember: far).
 	self assert: (gossiper lastSeenOfMember: far) isNil.
@@ -106,7 +92,7 @@ GossipProtocolReadersTest >> testAMemberNobodyMentionedIsNotKnown [
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testLastSeenIsTheMomentRecorded [
+GossipReadersTest >> testLastSeenIsTheMomentRecorded [
 
 	| moment |
 	moment := clock now - 40 seconds.
@@ -115,7 +101,7 @@ GossipProtocolReadersTest >> testLastSeenIsTheMomentRecorded [
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testOneRecordedMemberCanBeWrittenToAgain [
+GossipReadersTest >> testOneRecordedMemberCanBeWrittenToAgain [
 	"Recording adds to what the member holds and writes over the keys it names."
 
 	gossiper
@@ -139,7 +125,7 @@ GossipProtocolReadersTest >> testOneRecordedMemberCanBeWrittenToAgain [
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testTheGossipersOwnEntryIsRecordedLikeAnyOther [
+GossipReadersTest >> testTheGossipersOwnEntryIsRecordedLikeAnyOther [
 
 	gossiper
 		recordMember: gossiper localEndpoint
@@ -156,7 +142,7 @@ GossipProtocolReadersTest >> testTheGossipersOwnEntryIsRecordedLikeAnyOther [
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testTheKeysWithAPrefixComeWithTheirValuesAndTheKeyWhole [
+GossipReadersTest >> testTheKeysWithAPrefixComeWithTheirValuesAndTheKeyWhole [
 
 	gossiper
 		recordMember: near
@@ -175,7 +161,7 @@ GossipProtocolReadersTest >> testTheKeysWithAPrefixComeWithTheirValuesAndTheKeyW
 ]
 
 { #category : 'tests' }
-GossipProtocolReadersTest >> testTheVersionOfAKeyMovesWhenItIsWrittenAndIsNilWhereNothingIsKnown [
+GossipReadersTest >> testTheVersionOfAKeyMovesWhenItIsWrittenAndIsNilWhereNothingIsKnown [
 
 	| first |
 	self assert: (gossiper versionOfKey: 'busy' atMember: near) isNil.

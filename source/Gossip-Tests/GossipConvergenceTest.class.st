@@ -1,9 +1,9 @@
 "
-Two gossipers on real sockets reach the state of each other, whichever protocol they speak. The tests are written once and run for each protocol by a subclass that names it (GossipLegacyConvergenceTest, GossipScuttlebuttConvergenceTest): what one protocol reaches the other has to reach as well.
+Two gossipers on real sockets reach the state of each other.
 "
 
 Class {
-	#name : 'GossipProtocolConvergenceTest',
+	#name : 'GossipConvergenceTest',
 	#superclass : 'TestCase',
 	#instVars : [
 		'a',
@@ -13,35 +13,22 @@ Class {
 	#package : 'Gossip-Tests'
 }
 
-{ #category : 'testing' }
-GossipProtocolConvergenceTest class >> isAbstract [
-
-	^ self == GossipProtocolConvergenceTest
-]
-
 { #category : 'private' }
-GossipProtocolConvergenceTest >> newGossiperOnPort: anInteger [
+GossipConvergenceTest >> newGossiperOnPort: anInteger [
 	"Listening, but not looping: a test says when a round happens."
 
 	| gossiper |
 	gossiper := TestGossiper new
 		            address: #[ 127 0 0 1 ];
 		            port: anInteger;
-		            protocolName: self protocolName;
 		            cluster: 'alpha';
 		            yourself.
 	gossiper server run.
 	^ gossiper
 ]
 
-{ #category : 'accessing' }
-GossipProtocolConvergenceTest >> protocolName [
-
-	^ self subclassResponsibility
-]
-
 { #category : 'private' }
-GossipProtocolConvergenceTest >> roundsUntil: aBlock [
+GossipConvergenceTest >> roundsUntil: aBlock [
 
 	60 timesRepeat: [
 		aBlock value ifTrue: [ ^ self ].
@@ -52,7 +39,7 @@ GossipProtocolConvergenceTest >> roundsUntil: aBlock [
 ]
 
 { #category : 'running' }
-GossipProtocolConvergenceTest >> setUp [
+GossipConvergenceTest >> setUp [
 
 	super setUp.
 	a := self newGossiperOnPort: 9151.
@@ -64,7 +51,7 @@ GossipProtocolConvergenceTest >> setUp [
 ]
 
 { #category : 'running' }
-GossipProtocolConvergenceTest >> tearDown [
+GossipConvergenceTest >> tearDown [
 
 	a stop.
 	b stop.
@@ -72,7 +59,7 @@ GossipProtocolConvergenceTest >> tearDown [
 ]
 
 { #category : 'tests' }
-GossipProtocolConvergenceTest >> testAChangedValueArrives [
+GossipConvergenceTest >> testAChangedValueArrives [
 
 	self roundsUntil: [ (self valueOf: 'service.base' at: b from: a) notNil ].
 	a stateAt: 'service.base' put: '10.0.0.1:81'.
@@ -81,7 +68,7 @@ GossipProtocolConvergenceTest >> testAChangedValueArrives [
 ]
 
 { #category : 'tests' }
-GossipProtocolConvergenceTest >> testARestartedMemberReplacesWhatWasHeld [
+GossipConvergenceTest >> testARestartedMemberReplacesWhatWasHeld [
 
 	self roundsUntil: [ (self valueOf: 'service.base' at: b from: a) notNil ].
 	a restart.
@@ -92,7 +79,7 @@ GossipProtocolConvergenceTest >> testARestartedMemberReplacesWhatWasHeld [
 ]
 
 { #category : 'tests' }
-GossipProtocolConvergenceTest >> testNothingIsThrownAwayBetweenTwoOfTheSameProtocol [
+GossipConvergenceTest >> testNothingIsThrownAwayBetweenTwoOfTheSameProtocol [
 
 	self roundsUntil: [ (self valueOf: 'service.base' at: b from: a) notNil ].
 	self assert: (a trafficSnapshot at: 'dropped.foreign') equals: 0.
@@ -102,10 +89,8 @@ GossipProtocolConvergenceTest >> testNothingIsThrownAwayBetweenTwoOfTheSameProto
 ]
 
 { #category : 'tests' }
-GossipProtocolConvergenceTest >> testTwoGossipersReachTheStateOfEachOther [
-	"The same expectation for every protocol: that is what 'the same state' means here."
-
-	self roundsUntil: [
+GossipConvergenceTest >> testTwoGossipersReachTheStateOfEachOther [
+		self roundsUntil: [
 		(self valueOf: 'service.base' at: b from: a) notNil
 			and: [ (self valueOf: 'service.meta' at: a from: b) notNil ] ].
 	self
@@ -120,7 +105,7 @@ GossipProtocolConvergenceTest >> testTwoGossipersReachTheStateOfEachOther [
 ]
 
 { #category : 'private' }
-GossipProtocolConvergenceTest >> valueOf: aKey at: aGossiper from: anotherGossiper [
+GossipConvergenceTest >> valueOf: aKey at: aGossiper from: anotherGossiper [
 	"What aGossiper holds of the key of anotherGossiper, or nil."
 
 	^ aGossiper

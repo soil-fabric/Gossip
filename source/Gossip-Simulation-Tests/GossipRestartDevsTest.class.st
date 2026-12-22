@@ -5,7 +5,7 @@ Restarting is not a network fault, so it does not belong to the router: a node t
 
 What this is for: half of the recovery combinations. A partition that heals and a node that comes back are the two ways a cluster gets its member list wrong, and until now only the first could be played.
 
-Rounds are added while events are still pending, for the reason given in GossipRelayDevsTest: a component that has run out of events is scheduled at infinity, and feeding its queue from outside does not reschedule it.
+Rounds are added while events are still pending, because a component that has run out of events is scheduled at infinity, and feeding its queue from outside does not reschedule it.
 "
 Class {
 	#name : 'GossipRestartDevsTest',
@@ -49,8 +49,8 @@ GossipRestartDevsTest >> addHost: aString with: aGossiper [
 { #category : 'running' }
 GossipRestartDevsTest >> generationOfAAt: aGossiper [
 
-	^ (aGossiper protocol table
-		   memberAt: (aGossiper protocol wireEndpoint: endpointA)
+	^ (aGossiper table
+		   memberAt: (aGossiper wireEndpoint: endpointA)
 		   ifAbsent: [ ^ nil ]) generation
 ]
 

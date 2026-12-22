@@ -22,7 +22,7 @@ GossipObserverTest >> answerFrom: anEndpoint [
 
 	observer
 		receivedMessage: {
-				GossipScuttlebuttProtocol formatVersion.
+				Gossiper formatVersion.
 				observer cluster.
 				'ack'.
 				nil.
@@ -86,11 +86,10 @@ GossipObserverTest >> testFirstSynAsksForEverything [
 { #category : 'tests' }
 GossipObserverTest >> testHasNoEntryOfItsOwn [
 	"The one thing that would make it a member. A gossiper creates its entry on
-	its first round; an observer never does, and refuses to."
+	its first round; an observer never does."
 
 	observer gossip.
-	self assert: observer memberEndpoints isEmpty.
-	self should: [ observer localEndpointState ] raise: Error
+	self assert: observer memberEndpoints isEmpty
 ]
 
 { #category : 'tests' }

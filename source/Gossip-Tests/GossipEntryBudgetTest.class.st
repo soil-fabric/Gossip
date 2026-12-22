@@ -1,5 +1,5 @@
 "
-The budget of a gossiper and what it keeps out at the time of writing: an entry that no datagram of the budget can carry is refused when it is written, by the scuttlebutt protocol and by no other, and one that a datagram can carry just is not.
+The budget of a gossiper and what it keeps out at the time of writing: an entry that no datagram of the budget can carry is refused when it is written, and one that a datagram can carry just is not.
 "
 Class {
 	#name : 'GossipEntryBudgetTest',
@@ -12,12 +12,11 @@ Class {
 }
 
 { #category : 'private' }
-GossipEntryBudgetTest >> gossiperOfProtocol: aName [
+GossipEntryBudgetTest >> newGossiper [
 
 	^ TestGossiper new
 		  address: #[ 10 0 0 1 ];
 		  port: 4001;
-		  protocolName: aName;
 		  cluster: 'alpha';
 		  yourself
 ]
@@ -26,23 +25,14 @@ GossipEntryBudgetTest >> gossiperOfProtocol: aName [
 GossipEntryBudgetTest >> setUp [
 
 	super setUp.
-	gossiper := self gossiperOfProtocol: #scuttlebutt
+	gossiper := self newGossiper
 ]
 
 { #category : 'private' }
 GossipEntryBudgetTest >> sizeOfEmptyEntry [
 	"What the smallest ack takes for the key 'big' with a value of no characters at all; every character of the value adds one."
 
-	^ gossiper protocol sizeOfAckCarryingKey: 'big' value: ''
-]
-
-{ #category : 'tests' }
-GossipEntryBudgetTest >> testALegacyGossiperTakesWhatTheOtherRefuses [
-
-	| legacy |
-	legacy := self gossiperOfProtocol: #legacy.
-	legacy stateAt: 'big' put: (String new: 5000 withAll: $x).
-	self assert: (legacy stateAt: 'big') size equals: 5000
+	^ gossiper sizeOfAckCarryingKey: 'big' value: ''
 ]
 
 { #category : 'tests' }
@@ -140,6 +130,6 @@ GossipEntryBudgetTest >> testTheLimitIsTheSizeOfAnAckWithTheWidestNumbersAndEndp
 			        2.
 			        { { 'k'. 2. 'v' } } } } }.
 	self
-		assert: (gossiper protocol sizeOfAckCarryingKey: 'k' value: 'v')
+		assert: (gossiper sizeOfAckCarryingKey: 'k' value: 'v')
 		equals: (STON toString: ack) size
 ]

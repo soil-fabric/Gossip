@@ -71,7 +71,6 @@ GossipBoundedAnswerTest >> setUp [
 	gossiper := TestGossiper new
 		            address: #[ 10 0 0 1 ];
 		            port: 4001;
-		            protocolName: #scuttlebutt;
 		            cluster: 'alpha';
 		            random: (Random seed: 1);
 		            yourself.
@@ -87,7 +86,6 @@ GossipBoundedAnswerTest >> testACopyThatStartedOverIsNotStartedOverByThePiecesAf
 	copy := GossipMemberTable for: (TestGossiper new
 			         address: #[ 10 0 0 2 ];
 			         port: 4002;
-			         protocolName: #scuttlebutt;
 			         cluster: 'alpha';
 			         yourself).
 	table := source.

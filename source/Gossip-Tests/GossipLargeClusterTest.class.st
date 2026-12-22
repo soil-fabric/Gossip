@@ -19,8 +19,7 @@ GossipLargeClusterTest >> addNewMember [
 
 	| new |
 	new := network
-		       addGossiperNumber: network gossipers size + 1
-		       protocol: #scuttlebutt.
+		       addGossiperNumber: network gossipers size + 1.
 	new budget: self budget.
 	new random: (Random seed: 1000).
 	self writeKeysOf: new.
@@ -46,7 +45,7 @@ GossipLargeClusterTest >> budget [
 { #category : 'private' }
 GossipLargeClusterTest >> clusterOf: aCount budget: aBudget [
 
-	network := GossipLoopbackNetwork clusterOf: aCount protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: aCount.
 	network gossipers withIndexDo: [ :each :index |
 		each budget: aBudget.
 		each random: (Random seed: index).

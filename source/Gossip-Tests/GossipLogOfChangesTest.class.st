@@ -40,8 +40,8 @@ GossipLogOfChangesTest >> setUp [
 
 	super setUp.
 	network := GossipLoopbackNetwork new.
-	here := network addGossiperNumber: 1 protocol: #scuttlebutt.
-	there := network addGossiperNumber: 2 protocol: #scuttlebutt.
+	here := network addGossiperNumber: 1.
+	there := network addGossiperNumber: 2.
 	here seedNodes: { there localEndpoint }.
 	there seedNodes: { here localEndpoint }
 ]

@@ -1,7 +1,7 @@
 "
 What a gossiper holds of the cluster in the scuttlebutt protocol, and the comparison that keeps it level with the others: one GossipMemberState for each member it has heard of, keyed by the address as a String, its own entry among them once it has touched it.
 
-Everything that goes in and out is plain data, the digests and the node deltas of the format (GossipScuttlebuttProtocol), and no object of this package is in it. The table answers the digests of a syn or an ack with what the sender lacks and what this one lacks, and applies the deltas of an ack or an ack2.
+Everything that goes in and out is plain data, the digests and the node deltas of the format (Gossiper), and no object of this package is in it. The table answers the digests of a syn or an ack with what the sender lacks and what this one lacks, and applies the deltas of an ack or an ack2.
 
 How a digest is read ([ address, generation, heartbeat, maxVersion, lastGcVersion ]), for the member the digest is about:
  - the member is this one: the other side is told what it lacks as for any member, and nothing is taken over from it; the state of a member is written by that member alone;

@@ -24,7 +24,7 @@ GossipRestingTrafficTest >> datagramsOfKind: aSymbol carrying: aPlace [
 GossipRestingTrafficTest >> setUp [
 
 	super setUp.
-	network := GossipLoopbackNetwork clusterOf: 5 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 5.
 	network roundsTimes: 20.
 	network forgetDatagrams
 ]
