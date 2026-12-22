@@ -96,7 +96,7 @@ GossipTraffic >> recordDroppedBufferFilled [
 { #category : 'recording' }
 GossipTraffic >> recordDroppedForeign [
 	"A datagram that reads as a message but is not for this gossiper: another
-	cluster, another format version, the format of the other protocol."
+	cluster, another format version, a datagram that is not plain data."
 
 	droppedForeign := droppedForeign + 1
 ]

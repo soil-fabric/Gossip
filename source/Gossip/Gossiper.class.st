@@ -1,10 +1,37 @@
+"
+A member of a gossiping cluster. It keeps the transport (the socket), the loop, the seeds, whom it talks to, the clock, the log, the counters and, in a GossipMemberTable, what it has heard of the members.
+
+The messages follow Scuttlebutt: a message is plain data, an Array in STON, and carries no class name, and the state behind it is a model of its own (GossipMemberTable).
+
+    [ formatVersion, cluster, kind, sender, ... ]
+
+The first four places are the head and stay as they are whatever comes after. The format version is an Integer, 2. The cluster is a String, the kind is 'syn', 'ack' or 'ack2', the sender is the endpoint as a String 'a.b.c.d:port' or nil for an observer, which is answered where its datagram came from. What follows depends on the kind, and each part is an Array of its own:
+
+    syn    [ ..., digests, held ]
+    ack    [ ..., digests, deltas ]
+    ack2   [ ..., deltas ]
+    digest [ endpoint, generation, heartbeat, maxVersion, lastGcVersion ]
+    delta  [ endpoint, generation, heartbeat, fromVersionExcluded, maxVersion, lastGcVersion, entries ]
+    entry  [ key, version, value ] for a key that is set, [ key, version ] for a key that was deleted (a tombstone)
+
+A later field is added at the end of a digest or a delta, and a part that is new after the existing ones, so that no place of the head moves. Every stage speaks this protocol, so a change of the format takes a new format version.
+
+A datagram has a budget (Gossiper>>budget, 1200 bytes unless set): the length of the text of every message, head included, is counted exactly while it is put together (GossipPacker) and is never over it, whatever the cluster holds.
+ - A syn names this image's own digest and then as many of the others as fit, drawn each time, and says in its last place, held, how many members this image holds. When that is the number of digests the syn is complete; a member that a complete syn does not mention is one its sender does not know, and the answer carries it from the start. A syn that names fewer is incomplete, and a member it does not mention is left alone: it may be known to the sender and only not drawn. A digest of a member that the receiver does not know is asked for in either case. The syn of an observer, which names no sender, is always taken as complete whatever its last place says: an observer is in no table and hears no syns, so nobody else would ever tell it of a member it did not name, and everything it leaves out is sent from the start, over several rounds as for any newcomer.
+ - An ack takes the requests first but no more than half of the budget while deltas are owed, then the deltas; an ack2 takes deltas. The deltas are packed in the order of what the other side lacks, those it does not know first, and a delta that does not fit is cut after its last entry that does, with the version of that entry as its maxVersion. A member whose first entry does not fit is left out and the next is tried. What is left out is asked for again, by the next syn.
+ - A key whose entry would not fit the smallest ack that can carry it is refused when it is written (GossipEntryTooLarge).
+ - A key is deleted with Gossiper>>removeStateAt:, which leaves a tombstone, an entry of two places, [ key, version ]. It is kept for the grace period of the gossiper by each image that learns of it and then cleared away, and the lastGcVersion of the member rises to its version; whoever stands behind that mark is sent the state from the start. No time travels. A key that is not there, or is deleted already, is not deleted again and counts no version.
+
+A message is that Array and nothing else: it is built here, written by STON, read back by STON and compared here, with no object of this package in between. The heartbeat is a counter of its own and travels in the digests; a delta carries the heartbeat its member has, to be read like that of a digest, but a heartbeat alone never makes one. A value has to be plain data - a String, an Integer, a Boolean, nil, an Array or a Dictionary of these. A value that is not is refused when it is written (Gossiper>>stateAt:put:).
+
+A datagram that does not start with an opening bracket, is in another format version or names another cluster is thrown away: counted (GossipTraffic>>recordDroppedForeign) and logged once for each sender that sent it, not once for each datagram.
+"
 Class {
 	#name : 'Gossiper',
 	#superclass : 'Object',
 	#instVars : [
 		'server',
 		'sender',
-		'endpoints',
 		'seedNodes',
 		'generation',
 		'process',
@@ -12,11 +39,12 @@ Class {
 		'running',
 		'clock',
 		'traffic',
-		'protocol',
 		'cluster',
 		'budget',
 		'random',
-		'tombstoneGracePeriod'
+		'tombstoneGracePeriod',
+		'discardedSenders',
+		'table'
 	],
 	#classInstVars : [
 		'instance'
@@ -26,19 +54,31 @@ Class {
 }
 
 { #category : 'accessing' }
+Gossiper class >> formatVersion [
+	"The first place of every message. 1 is the format with no version at all, the
+	an older one with no version."
+
+	^ 2
+]
+
+{ #category : 'accessing' }
 Gossiper class >> instance [ 
 	^ instance ifNil: [ 
 		instance := self new ]
 ]
 
-{ #category : 'not defined protocol' }
-Gossiper >> addToList: aKey item: anItem [
-	| holder list |
-	self assertListValuesAreSupported.
-	holder := self localEndpointState applicationStateAt: aKey ifAbsentPut: [ GossipApplicationState new ].
-	list := holder value ifNil: [ GossipListValue new ].
-	list add: anItem.
-	self localEndpointState applicationStateAt: aKey put: list
+{ #category : 'accessing' }
+Gossiper class >> widestEndpointText [
+	"The longest an endpoint can be written: four numbers of three digits and a port of five."
+
+	^ '255.255.255.255:65535'
+]
+
+{ #category : 'accessing' }
+Gossiper class >> widestHeartbeat [
+	"A heartbeat of ten digits, which a member that beats once a second reaches after three hundred years."
+
+	^ 9999999999
 ]
 
 { #category : 'accessing' }
@@ -51,20 +91,15 @@ Gossiper >> address: address [
 	self server address: address
 ]
 
-{ #category : 'private' }
-Gossiper >> assertKeysCanBeRemoved [
+{ #category : 'decoding' }
+Gossiper >> addressFrom: aByteArray [
+	"The bytes of an address as the kind of address this self has itself. A
+	SocketAddress and a ByteArray with the same bytes are equal but have different
+	hashes, and an endpoint is a key wherever it is kept as one: one read as the other
+	kind would never be found. The class is not on the wire, the
+	cluster is taken to use one kind."
 
-	self protocol canRemoveKeys ifFalse: [
-		self error: 'the protocol ' , self protocolName printString
-			, ' cannot delete a key' ]
-]
-
-{ #category : 'private' }
-Gossiper >> assertListValuesAreSupported [
-
-	self protocol acceptsListValues ifFalse: [
-		self error: 'the protocol ' , self protocolName printString
-			, ' does not carry list values' ]
+	^ self localEndpoint address class withAll: aByteArray
 ]
 
 { #category : 'accessing' }
@@ -72,7 +107,7 @@ Gossiper >> budget [
 	"How many bytes the text of one datagram may have, head included. A cluster has
 	one budget: a member that packs for a smaller one than the others leaves an
 	entry hanging at the one that has to read it, so it is no key of the
-	configuration. Only the scuttlebutt protocol keeps to it."
+	configuration."
 
 	^ budget ifNil: [ self defaultBudget ]
 ]
@@ -81,6 +116,30 @@ Gossiper >> budget [
 Gossiper >> budget: anInteger [
 
 	budget := anInteger
+]
+
+{ #category : 'accessing' }
+Gossiper >> checkValue: aValue ofKey: aKey [
+	"Plain data, and small enough that a datagram of the budget can carry the entry: a member whose first entry a datagram can not take is left out of every datagram, so the entry is refused here, where its writer can see it."
+
+	| size |
+	(self isPlainValue: aValue) ifFalse: [
+		self error: 'the value of ' , aKey printString , ' is a '
+			, aValue class name
+			, ', and gossip carries plain data only: a String, an Integer, a Boolean, nil, an Array or a Dictionary of these' ].
+	size := self sizeOfAckCarryingKey: aKey value: aValue.
+	size > self budget ifTrue: [
+		^ GossipEntryTooLarge new
+			  key: aKey;
+			  size: size;
+			  budget: self budget;
+			  signal ]
+]
+
+{ #category : 'gossiping' }
+Gossiper >> clearTombstones [
+
+	^ self table clearTombstones
 ]
 
 { #category : 'accessing' }
@@ -99,9 +158,8 @@ Gossiper >> clock: anObject [
 
 { #category : 'accessing' }
 Gossiper >> cluster [
-	"Which cluster this gossiper belongs to, as a String. A protocol that names the
-	cluster in what it writes throws away what names another; the legacy protocol
-	does not name it at all. One cluster, 'default', until it is set."
+	"Which cluster this gossiper belongs to, as a String. Every message names it,
+	and what names another is thrown away. One cluster, 'default', until it is set."
 
 	^ cluster ifNil: [ self defaultCluster ]
 ]
@@ -123,13 +181,6 @@ Gossiper >> defaultBudget [
 ]
 
 { #category : 'accessing' }
-Gossiper >> defaultTombstoneGracePeriod [
-	"How long a deletion is kept, as chitchat has it. It decides how much room tombstones take and how far behind a member may fall before it is sent the whole state of another instead of the rest; it does not decide whether a deleted key can come back, so images of one cluster may have different periods."
-
-	^ 15 minutes
-]
-
-{ #category : 'accessing' }
 Gossiper >> defaultCluster [
 
 	^ 'default'
@@ -138,6 +189,30 @@ Gossiper >> defaultCluster [
 { #category : 'accessing' }
 Gossiper >> defaultDuration [
 	^ 1 second
+]
+
+{ #category : 'accessing' }
+Gossiper >> defaultTombstoneGracePeriod [
+	"How long a deletion is kept, as chitchat has it. It decides how much room tombstones take and how far behind a member may fall before it is sent the whole state of another instead of the rest; it does not decide whether a deleted key can come back, so images of one cluster may have different periods."
+
+	^ 15 minutes
+]
+
+{ #category : 'decoding' }
+Gossiper >> discard: aReason from: anEndpoint [
+	"Counted every time, said once for each sender. A sender that is configured
+	wrongly sends every second, and a line a second is what the log of this package
+	was cleared of on 2026-09-23."
+
+	| sender |
+	self traffic recordDroppedForeign.
+	sender := anEndpoint printString.
+	(discardedSenders includes: sender) ifTrue: [ ^ self ].
+	discardedSenders size >= self rememberedSenderLimit ifTrue: [
+		discardedSenders := Set new ].
+	discardedSenders add: sender.
+	self log: 'dropped a datagram from ' , sender , ': ' , aReason
+		, '; later ones from it are dropped without a line'
 ]
 
 { #category : 'accessing' }
@@ -155,23 +230,31 @@ Gossiper >> duration: anObject [
 
 { #category : 'encoding' }
 Gossiper >> encode: aGossipMessage [
-	"What goes on the wire for a message, whatever the transport: the protocol
-	writes it."
+	"What goes on the wire for a message, whatever the transport."
 
-	^ self protocol encode: aGossipMessage
+	^ STON toString: aGossipMessage
 ]
 
-{ #category : 'accessing' }
-Gossiper >> endpoints [
-	"The model of the legacy protocol, which it holds for it (GossipEndpoints). The
-	scuttlebutt protocol has a model of its own and leaves this one empty; what is
-	read of the members is asked through #memberEndpoints and the readers beside it,
-	whichever protocol is spoken."
+{ #category : 'decoding' }
+Gossiper >> endpointFrom: aString [
 
-	^ endpoints ifNil: [ 
-		endpoints := GossipEndpoints new
-			gossiper: self;
-			yourself ]
+	| colon |
+	colon := aString lastIndexOf: $:.
+	colon = 0 ifTrue: [ ^ self error: 'not an endpoint: ' , aString printString ].
+	^ GossipEndpoint
+		  address: (self addressFrom: (((aString copyFrom: 1 to: colon - 1)
+				     substrings: '.') collect: #asInteger) asByteArray)
+		  port: (aString copyFrom: colon + 1 to: aString size) asInteger
+]
+
+{ #category : 'decoding' }
+Gossiper >> expectedSizeOfKind: aString [
+	"How many places a message of that kind has, head included; nil for a kind there is not."
+
+	aString = 'syn' ifTrue: [ ^ 6 ].
+	aString = 'ack' ifTrue: [ ^ 6 ].
+	aString = 'ack2' ifTrue: [ ^ 5 ].
+	^ nil
 ]
 
 { #category : 'accessing' }
@@ -179,39 +262,61 @@ Gossiper >> generation [
 	^ generation 
 ]
 
-{ #category : 'private' }
-Gossiper >> forgetEndpoints [
-	"The model of the legacy protocol, thrown away: what a restart does to it."
-
-	endpoints := nil
-]
-
-{ #category : 'as yet unclassified' }
+{ #category : 'gossiping' }
 Gossiper >> gossip [
+	"The heartbeat moves and this image is stamped as seen: it is seen whenever it
+	speaks, so the answer to 'when last seen' is the same kind of answer for every
+	member, its own entry included."
+
 	| message |
-	"The protocol moves the heartbeat and stamps this image as seen: it is seen
-	whenever it speaks, so the answer to 'when last seen' is the same kind of answer
-	for every member, its own entry included."
-	self protocol beat.
-	message := self protocol synMessageFrom: self localEndpoint.
+	self table beat.
+	message := self synMessageFrom: self localEndpoint.
 	self randomNodes do: [ :endpoint |
 		self sendMessage: message to: endpoint ]
+]
+
+{ #category : 'gossiping' }
+Gossiper >> gossipTargetCount [
+	"How many images this one speaks to in a round. Three, whatever the cluster
+	knows: what a round costs has to stay flat while the membership grows, and that
+	is the whole point of gossip."
+
+	^ 3
+]
+
+{ #category : 'encoding' }
+Gossiper >> headOfKind: aString [
+	"The head of a message this image sends."
+
+	^ {
+		  self class formatVersion.
+		  self cluster.
+		  aString.
+		  (self wireEndpoint: self localEndpoint) }
 ]
 
 { #category : 'initialization' }
 Gossiper >> initialize [ 
 	super initialize.
 	running := false.
-	generation := self newGeneration
+	generation := self newGeneration.
+	discardedSenders := Set new
 ]
 
-{ #category : 'private' }
-Gossiper >> installProtocolNamed: aSymbol [
+{ #category : 'testing' }
+Gossiper >> isPlainValue: anObject [
 
-	protocol := (GossipProtocol named: aSymbol)
-		            gossiper: self;
-		            yourself.
-	^ protocol
+	anObject isNil ifTrue: [ ^ true ].
+	(anObject == true or: [ anObject == false ]) ifTrue: [ ^ true ].
+	(anObject isInteger or: [ anObject isString ]) ifTrue: [ ^ true ].
+	anObject class == Array ifTrue: [
+		^ anObject allSatisfy: [ :each | self isPlainValue: each ] ].
+	anObject class == Dictionary ifTrue: [
+		anObject keysAndValuesDo: [ :key :value |
+			((self isPlainValue: key) and: [ self isPlainValue: value ])
+				ifFalse: [ ^ false ] ].
+		^ true ].
+	^ false
 ]
 
 { #category : 'reading members' }
@@ -219,7 +324,10 @@ Gossiper >> knowsMember: aGossipEndpoint [
 	"Whether this image has heard of that member. Its own entry counts once it has
 	touched its own state."
 
-	^ self protocol knowsMember: aGossipEndpoint
+	table ifNil: [ ^ false ].
+	^ (table
+		   memberAt: (self wireEndpoint: aGossipEndpoint)
+		   ifAbsent: [ nil ]) notNil
 ]
 
 { #category : 'reading members' }
@@ -228,20 +336,12 @@ Gossiper >> lastSeenOfMember: aGossipEndpoint [
 	gossiper's clock, or nil while nothing has ever been heard from it. Purely local
 	knowledge, and an observation rather than a judgement."
 
-	^ self protocol lastSeenOfMember: aGossipEndpoint
+	^ self table lastSeenOf: (self wireEndpoint: aGossipEndpoint)
 ]
 
 { #category : 'accessing' }
 Gossiper >> localEndpoint [
 	^ self server endpoint
-]
-
-{ #category : 'accessing' }
-Gossiper >> localEndpointState [
-	"The state of this image in the model of the legacy protocol. A protocol with a
-	model of its own does not have one, and says so."
-
-	^ self protocol localEndpointState
 ]
 
 { #category : 'private' }
@@ -259,10 +359,10 @@ Gossiper >> log: aString [
 
 { #category : 'reading members' }
 Gossiper >> memberEndpoints [
-	"Every member this image has heard of, as GossipEndpoints, its own included once
+	"Every member this image has heard of, as GossipEndpoint objects, its own included once
 	it has touched its own state."
 
-	^ self protocol memberEndpoints
+	^ self table addresses collect: [ :each | self endpointFrom: each ]
 ]
 
 { #category : 'gossiping' }
@@ -275,12 +375,6 @@ Gossiper >> newGeneration [
 
 	^ (Time microsecondClockValue / 1000) rounded
 	  max: (generation ifNil: [ 0 ]) + 1
-]
-
-{ #category : 'instance creation' }
-Gossiper >> newMessage: aClass [ 
-	^ aClass new
-		sender: self localEndpoint
 ]
 
 { #category : 'accessing' }
@@ -302,53 +396,54 @@ Gossiper >> port: anInteger [
 	self server port: anInteger 
 ]
 
+{ #category : 'printing' }
+Gossiper >> printOn: aStream [ 
+	aStream << 'gossiper: ' << self localEndpoint asString
+]
+
+{ #category : 'decoding' }
+Gossiper >> processAck: anArray [
+
+	| packer sender |
+	self table applyDeltas: (anArray at: 6).
+	sender := (anArray at: 4) ifNil: [ ^ self ].
+	packer := GossipPacker
+		          budget: self budget
+		          head: (self headOfKind: 'ack2')
+		          parts: 1
+		          tail: #(  ).
+	self table packAnswerToAckDigests: (anArray at: 5) with: packer.
+	self sendMessage: packer message to: (self endpointFrom: sender)
+]
+
+{ #category : 'decoding' }
+Gossiper >> processSyn: anArray from: anEndpoint [
+
+	| packer ack sender digests |
+	digests := anArray at: 5.
+	packer := GossipPacker
+		          budget: self budget
+		          head: (self headOfKind: 'ack')
+		          parts: 2
+		          tail: #(  ).
+	"An observer names no sender and holds no table of its own to name: what its syn does not mention is what it lacks, whatever the last place says."
+	self table
+		packAnswerToSynDigests: digests
+		complete: ((anArray at: 4) isNil or: [ digests size = (anArray at: 6) ])
+		with: packer.
+	ack := packer message.
+	sender := anArray at: 4.
+	sender
+		ifNil: [ self reply: ack to: anEndpoint ]
+		ifNotNil: [ self sendMessage: ack to: (self endpointFrom: sender) ]
+]
+
 { #category : 'accessing' }
 Gossiper >> publishedPort: anInteger [ 
 	"What the others are told to answer to, when that is not the port the socket
 	binds. See GossipServer>>publishedPort."
 
 	self server publishedPort: anInteger
-]
-
-{ #category : 'printing' }
-Gossiper >> printOn: aStream [ 
-	aStream << 'gossiper: ' << self localEndpoint asString
-]
-
-{ #category : 'accessing' }
-Gossiper >> protocol [
-	"What this gossiper says and how: the scuttlebutt protocol until another is
-	chosen by #protocolName:."
-
-	^ protocol ifNil: [ self installProtocolNamed: #scuttlebutt ]
-]
-
-{ #category : 'accessing' }
-Gossiper >> protocolName [
-
-	^ self protocol name
-]
-
-{ #category : 'accessing' }
-Gossiper >> protocolName: aSymbol [
-	"Choose the protocol by name: #legacy or #scuttlebutt (GossipProtocol class>>names).
-	Before the gossiper runs, not while it does: the images of a cluster change over
-	together, and one that changes its format in the middle of a conversation is no
-	use to anybody. A name that is not known is an error here, not at the first
-	datagram."
-
-	running ifTrue: [
-		^ self error: 'the protocol is chosen before the gossiper runs' ].
-	self installProtocolNamed: aSymbol
-]
-
-{ #category : 'gossiping' }
-Gossiper >> gossipTargetCount [
-	"How many images this one speaks to in a round. Three, whatever the cluster
-	knows: what a round costs has to stay flat while the membership grows, and that
-	is the whole point of gossip."
-
-	^ 3
 ]
 
 { #category : 'accessing' }
@@ -399,19 +494,46 @@ Gossiper >> randomNodes [
 	^ chosen
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'decoding' }
 Gossiper >> received: aString from: endpoint [
-	"One datagram, read by the protocol and handed back as a message to
-	#receivedMessage:from: - or thrown away by it."
+	"One datagram: read, and handed to #receivedMessage:from:, or thrown away."
 
-	self protocol receive: aString from: endpoint
+	| array size |
+	(aString notEmpty and: [ aString first = $[ ]) ifFalse: [
+		^ self discard: 'it is not in the plain format' from: endpoint ].
+	array := STON fromString: aString.
+	(array class == Array and: [ array size >= 4 ]) ifFalse: [
+		^ self error: 'not a gossip message' ].
+	array first = self class formatVersion ifFalse: [
+		^ self
+			  discard: 'format version ' , array first printString , ' is not '
+				  , self class formatVersion printString
+			  from: endpoint ].
+	(array at: 2) = self cluster ifFalse: [
+		^ self
+			  discard: 'cluster ' , (array at: 2) printString , ' is not '
+				  , self cluster printString
+			  from: endpoint ].
+	size := self expectedSizeOfKind: (array at: 3).
+	size ifNil: [
+		^ self error: 'unknown kind of message ' , (array at: 3) printString ].
+	array size = size ifFalse: [
+		^ self error: 'a message of kind ' , (array at: 3) , ' of ' , array size printString , ' places' ].
+	self receivedMessage: array from: endpoint
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'decoding' }
 Gossiper >> receivedMessage: aMessage from: endpoint [
-	"What a message is, and so what is done with it, is the protocol's."
+	"A syn is answered, to where it names as its sender or, if it names none, to where
+	it came from. An ack is learned from and answered with an ack2, and an ack2 is
+	learned from."
 
-	self protocol process: aMessage from: endpoint
+	| kind |
+	kind := aMessage at: 3.
+	kind = 'syn' ifTrue: [ ^ self processSyn: aMessage from: endpoint ].
+	kind = 'ack' ifTrue: [ ^ self processAck: aMessage ].
+	kind = 'ack2' ifTrue: [ ^ self table applyDeltas: (aMessage at: 5) ].
+	^ self error: 'unknown kind of message ' , kind printString
 ]
 
 { #category : 'test support' }
@@ -424,12 +546,27 @@ Gossiper >> recordMember: aGossipEndpoint values: aDictionary seenAt: aDateAndTi
 	For tests that need other members to look at and have no use for a second
 	gossiper. It lives here and not with the tests because the tests of Rhizome and of
 	the applications load this package without Gossip-Tests, and because it is the
-	one door a test goes through, whatever the protocol keeps behind it."
+	one door a test goes through."
 
-	self protocol
-		recordMember: aGossipEndpoint
+	self table
+		recordMember: (self wireEndpoint: aGossipEndpoint)
 		values: aDictionary
 		seenAt: aDateAndTimeOrNil
+]
+
+{ #category : 'decoding' }
+Gossiper >> rememberedSenderLimit [
+	"How many senders are remembered as already said. Past it the memory starts
+	over: a line said twice is better than a set that grows with whatever sends."
+
+	^ 256
+]
+
+{ #category : 'accessing' }
+Gossiper >> removeStateAt: aString [
+	"What this image says under that key is gone for the others as well: they are told, and read it as absent. That is a tombstone at the next version, with the moment of this image's clock. A key that is not there, or that is deleted already, is left as it is and counts no version."
+
+	self table ownState deleteKey: aString at: self clock now
 ]
 
 { #category : 'utilities - objectiveC' }
@@ -447,33 +584,15 @@ Gossiper >> reply: aGossipMessage to: anEndpoint [
 		kind: (self trafficKindOf: aGossipMessage)
 ]
 
-{ #category : 'accessing' }
-Gossiper >> removeStateAt: aString [
-	"What this image says under that key is gone for the others as well: they are told, and read it as absent. A key that is not there, or that is deleted already, is left as it is and counts no version. The protocol legacy cannot do this and signals; #canRemoveKeys of the protocol says which."
-
-	self assertKeysCanBeRemoved.
-	self protocol removeOwnKey: aString
-]
-
-{ #category : 'not defined protocol' }
-Gossiper >> removeFromList: aKey item: anItem [
-	| holder list |
-	self assertListValuesAreSupported.
-	holder := self localEndpointState applicationStateAt: aKey ifAbsentPut: [ GossipApplicationState new ].
-	list := holder value ifNil: [ GossipListValue new ].
-	list remove: anItem.
-	self localEndpointState applicationStateAt: aKey put: list
-]
-
 { #category : 'gossiping' }
 Gossiper >> restart [
 	"What a restart does to a gossiper, without a process being restarted: whatever
 	it had learned is gone, and it comes back under the same endpoint as a new
 	incarnation.
 
-	That is all a restart is as far as the protocol is concerned. The others
+	That is all a restart is as far as gossip is concerned. The others
 	recognise the higher generation and replace what they held rather than merging
-	it, in either protocol.
+	it.
 
 	The socket is not touched: whether this gossiper runs and where it listens is the
 	caller's business, and in a simulation there is no socket at all. Which is the
@@ -481,7 +600,7 @@ Gossiper >> restart [
 	fresh one the way a test holding two objects can."
 
 	generation := self newGeneration.
-	self protocol restart
+	table := nil
 ]
 
 { #category : 'accessing' }
@@ -543,6 +662,30 @@ Gossiper >> server [
 ]
 
 { #category : 'accessing' }
+Gossiper >> sizeOfAckCarryingKey: aKey value: aValue [
+	"The size of the smallest ack that can carry an entry of this image: the head, no digests and one node delta with only that entry. What is not known when the entry is written is taken as large as it can come to be, because the entry travels on in the ack of any member, which has an endpoint of its own, and the numbers grow: the endpoints are the widest there are, the heartbeat has ten digits, and the three versions of the delta have the width of the version of the entry. The generation is this image's."
+
+	| member version delta |
+	member := table ifNotNil: [ table memberAt: table ownAddress ifAbsent: [ nil ] ].
+	version := member ifNil: [ 1 ] ifNotNil: [ member maxVersion + 1 ].
+	delta := {
+		         self class widestEndpointText.
+		         self generation.
+		         self class widestHeartbeat.
+		         version.
+		         version.
+		         version.
+		         { { aKey. version. aValue } } }.
+	^ GossipPacker sizeOf: {
+			  self class formatVersion.
+			  self cluster.
+			  'ack'.
+			  self class widestEndpointText.
+			  #(  ).
+			  { delta } }
+]
+
+{ #category : 'accessing' }
 Gossiper >> start [ 
 	self server run.
 	self run
@@ -552,27 +695,18 @@ Gossiper >> start [
 Gossiper >> stateAt: aString [
 	"What this image says under that key. A key it has not written is an error."
 
-	^ self protocol ownValueOfKey: aString
-]
-
-{ #category : 'accessing' }
-Gossiper >> tombstoneGracePeriod [
-	"A Duration, by this image's own clock."
-
-	^ tombstoneGracePeriod ifNil: [ self defaultTombstoneGracePeriod ]
-]
-
-{ #category : 'accessing' }
-Gossiper >> tombstoneGracePeriod: aDuration [
-
-	tombstoneGracePeriod := aDuration
+	^ self table ownState
+		  valueOfKey: aString
+		  ifAbsent: [ KeyNotFound signal: 'state ' , aString printString , ' not found' ]
 ]
 
 { #category : 'accessing' }
 Gossiper >> stateAt: key put: value [
+	"This image says something under that key, from now on. A value that cannot be
+	carried is refused here, to the writer, rather than at the first send."
 
-	self protocol checkValue: value ofKey: key.
-	self protocol writeOwnKey: key value: value
+	self checkValue: value ofKey: key.
+	self table ownState setKey: key value: value
 ]
 
 { #category : 'accessing' }
@@ -590,6 +724,44 @@ Gossiper >> stop [
 	sender ifNotNil: [ sender stop ]
 ]
 
+{ #category : 'gossiping' }
+Gossiper >> synMessageFrom: aSenderOrNil [
+	"The digests of this image's own entry and of as many other members as the budget takes, drawn each time, and how many members are held, so that the other side can tell a syn that names all of them from one that does not."
+
+	| packer |
+	packer := GossipPacker
+		          budget: self budget
+		          head: {
+				          self class formatVersion.
+				          self cluster.
+				          'syn'.
+				          (aSenderOrNil ifNotNil: [ :each | self wireEndpoint: each ]) }
+		          parts: 1
+		          tail: { self table numberOfMembers }.
+	self table packDigestsWith: packer part: 1.
+	^ packer message
+]
+
+{ #category : 'accessing' }
+Gossiper >> table [
+	"What this image keeps of the members (GossipMemberTable)."
+
+	^ table ifNil: [ table := GossipMemberTable for: self ]
+]
+
+{ #category : 'accessing' }
+Gossiper >> tombstoneGracePeriod [
+	"A Duration, by this image's own clock."
+
+	^ tombstoneGracePeriod ifNil: [ self defaultTombstoneGracePeriod ]
+]
+
+{ #category : 'accessing' }
+Gossiper >> tombstoneGracePeriod: aDuration [
+
+	tombstoneGracePeriod := aDuration
+]
+
 { #category : 'accessing' }
 Gossiper >> traffic [
 	"What this gossiper has sent, received and thrown away since it started, kept
@@ -600,10 +772,9 @@ Gossiper >> traffic [
 
 { #category : 'encoding' }
 Gossiper >> trafficKindOf: aMessage [
-	"The kind a message is counted under in GossipTraffic: the protocol knows what a
-	message is."
+	"The kind a message is counted under in GossipTraffic: #syn, #ack or #ack2."
 
-	^ self protocol trafficKindOf: aMessage
+	^ (aMessage at: 3) asSymbol
 ]
 
 { #category : 'accessing' }
@@ -619,9 +790,10 @@ Gossiper >> valueOfKey: aString atMember: aGossipEndpoint ifAbsent: aBlock [
 	"The value that member holds under that key. An unknown member and a known
 	member without the key are the same to the reader: the block's answer."
 
-	^ self protocol
+	^ (self table
+		   memberAt: (self wireEndpoint: aGossipEndpoint)
+		   ifAbsent: [ ^ aBlock value ])
 		  valueOfKey: aString
-		  atMember: aGossipEndpoint
 		  ifAbsent: aBlock
 ]
 
@@ -631,7 +803,13 @@ Gossiper >> valuesWithKeyPrefix: aString atMember: aGossipEndpoint [
 	Dictionary: key -> value, the key whole. Empty for an unknown member and for a
 	prefix nothing starts with."
 
-	^ self protocol valuesWithKeyPrefix: aString atMember: aGossipEndpoint
+	| values |
+	values := Dictionary new.
+	(self table
+		 memberAt: (self wireEndpoint: aGossipEndpoint)
+		 ifAbsent: [ ^ values ]) keysAndValuesDo: [ :key :value |
+		(key beginsWith: aString) ifTrue: [ values at: key put: value ] ].
+	^ values
 ]
 
 { #category : 'test support' }
@@ -640,5 +818,13 @@ Gossiper >> versionOfKey: aString atMember: aGossipEndpoint [
 	is not known. What a test asks to see that writing the same value again was
 	passed over: the version did not move."
 
-	^ self protocol versionOfKey: aString atMember: aGossipEndpoint
+	^ (self table
+		   memberAt: (self wireEndpoint: aGossipEndpoint)
+		   ifAbsent: [ ^ nil ]) versionOfKey: aString
+]
+
+{ #category : 'encoding' }
+Gossiper >> wireEndpoint: anEndpoint [
+
+	^ anEndpoint printString
 ]

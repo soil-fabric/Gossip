@@ -35,10 +35,9 @@ GossipScuttlebuttFormatTest >> datagramOfCluster: aCluster [
 	other := Gossiper new
 		         address: #[ 10 0 0 9 ];
 		         port: 4009;
-		         protocolName: #scuttlebutt;
 		         cluster: aCluster;
 		         yourself.
-	^ other encode: (other protocol synMessageFrom: other localEndpoint)
+	^ other encode: (other synMessageFrom: other localEndpoint)
 ]
 
 { #category : 'private' }
@@ -51,7 +50,7 @@ GossipScuttlebuttFormatTest >> droppedLines [
 GossipScuttlebuttFormatTest >> setUp [
 
 	super setUp.
-	network := GossipLoopbackNetwork clusterOf: 2 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 2.
 	a := network gossipers detect: [ :each | each localEndpoint port = 4001 ].
 	b := network gossipers detect: [ :each | each localEndpoint port = 4002 ].
 	a stateAt: 'flags' put: { true. false. nil. 'x'. 7 }.
@@ -64,7 +63,6 @@ GossipScuttlebuttFormatTest >> setUp [
 	reader := GossipMessageKeepingGossiper new
 		          address: #[ 10 0 0 3 ];
 		          port: 4003;
-		          protocolName: #scuttlebutt;
 		          cluster: 'alpha';
 		          yourself.
 	sender := GossipEndpoint address: #[ 10 0 0 1 ] port: 4001
@@ -109,13 +107,6 @@ GossipScuttlebuttFormatTest >> testADropIsSaidOncePerSenderAndCountedEveryTime [
 	self assert: (reader trafficSnapshot at: 'dropped.foreign') equals: 5.
 	self assert: (self droppedLines first includesSubstring: sender printString).
 	self assert: (self droppedLines last includesSubstring: other printString)
-]
-
-{ #category : 'tests' }
-GossipScuttlebuttFormatTest >> testAListValueIsNotSupported [
-
-	self should: [ a addToList: 'list' item: 1 ] raise: Error.
-	self should: [ a removeFromList: 'list' item: 1 ] raise: Error
 ]
 
 { #category : 'tests' }
@@ -209,10 +200,9 @@ GossipScuttlebuttFormatTest >> testAnEndpointIsReadAsTheKindOfAddressTheGossiper
 	socketReader := GossipMessageKeepingGossiper new
 		                address: (SocketAddress fromDottedString: '10.0.0.3');
 		                port: 4003;
-		                protocolName: #scuttlebutt;
 		                cluster: 'alpha';
 		                yourself.
-	read := socketReader protocol endpointFrom: '10.0.0.1:4001'.
+	read := socketReader endpointFrom: '10.0.0.1:4001'.
 	self assert: read address class equals: SocketAddress.
 	self
 		assert: read hash
@@ -220,7 +210,7 @@ GossipScuttlebuttFormatTest >> testAnEndpointIsReadAsTheKindOfAddressTheGossiper
 				 address: (SocketAddress fromDottedString: '10.0.0.1')
 				 port: 4001) hash.
 	self
-		assert: (a protocol endpointFrom: '10.0.0.1:4001') address class
+		assert: (a endpointFrom: '10.0.0.1:4001') address class
 		equals: ByteArray
 ]
 
@@ -228,7 +218,7 @@ GossipScuttlebuttFormatTest >> testAnEndpointIsReadAsTheKindOfAddressTheGossiper
 GossipScuttlebuttFormatTest >> testAnObserversSynHasNoSender [
 
 	| syn |
-	syn := STON fromString: (a encode: (a protocol synMessageFrom: nil)).
+	syn := STON fromString: (a encode: (a synMessageFrom: nil)).
 	self assert: syn fourth isNil.
 	reader received: (STON toString: syn) from: sender.
 	self assert: reader readMessages first value fourth isNil
@@ -272,7 +262,7 @@ GossipScuttlebuttFormatTest >> testTheHeadIsFormatVersionClusterKindAndSender [
 GossipScuttlebuttFormatTest >> testTheOldFormatIsThrownAwayWithoutBeingRead [
 	"Not parsed at all: a datagram that names a class is not turned into an object of it."
 
-	reader received: (STON toString: GossipSynMessage new) from: sender.
+	reader received: 'GossipSynMessage { #sender : nil }' from: sender.
 	reader received: 'NoSuchGossipMessage { #sender : nil }' from: sender.
 	self assert: reader readMessages isEmpty.
 	self assert: (reader trafficSnapshot at: 'dropped.foreign') equals: 2.

@@ -1,11 +1,9 @@
 "
-A gossip model on the simulated network, played with each protocol: members that lose datagrams, a member that restarts, an observer that reads the table, and one run in which three members gossip of their own accord while a loss and a restart happen as events of the run. Written once and run for each protocol by a subclass that names it (GossipLegacyDevsTest, GossipScuttlebuttDevsTest), so that the two are held to the same expectations.
-
-The solver cannot be resumed, so every round is issued before the one run, as in the other tests of this package.
+A gossip model on the simulated network: members that lose datagrams, a member that restarts and an observer.
 "
 
 Class {
-	#name : 'GossipProtocolDevsTest',
+	#name : 'GossipClusterDevsTest',
 	#superclass : 'TestCase',
 	#instVars : [
 		'gossA',
@@ -21,14 +19,8 @@ Class {
 	#package : 'Gossip-Simulation-Tests'
 }
 
-{ #category : 'testing' }
-GossipProtocolDevsTest class >> isAbstract [
-
-	^ self == GossipProtocolDevsTest
-]
-
 { #category : 'running' }
-GossipProtocolDevsTest >> addHost: aString with: aGossiper [
+GossipClusterDevsTest >> addHost: aString with: aGossiper [
 
 	| server |
 	server := DEVSPluggableServer new
@@ -51,7 +43,7 @@ GossipProtocolDevsTest >> addHost: aString with: aGossiper [
 ]
 
 { #category : 'running' }
-GossipProtocolDevsTest >> at: aTime do: aBlock [
+GossipClusterDevsTest >> at: aTime do: aBlock [
 	"Have something happen once, while the run is going. A trigger repeats, so the
 	block guards itself."
 
@@ -68,12 +60,11 @@ GossipProtocolDevsTest >> at: aTime do: aBlock [
 ]
 
 { #category : 'running' }
-GossipProtocolDevsTest >> gossiper: aGossiper on: aPort [
+GossipClusterDevsTest >> gossiper: aGossiper on: aPort [
 
 	aGossiper
 		address: #[ 127 0 0 1 ];
 		port: aPort;
-		protocolName: self protocolName;
 		cluster: 'alpha';
 		seedNodes: {
 				endpointA.
@@ -83,7 +74,7 @@ GossipProtocolDevsTest >> gossiper: aGossiper on: aPort [
 ]
 
 { #category : 'running' }
-GossipProtocolDevsTest >> letTheClocksFollowTheSimulationOf: aCollection [
+GossipClusterDevsTest >> letTheClocksFollowTheSimulationOf: aCollection [
 	"Each gossiper reads the time from a clock of its own, and here they all follow
 	the model's clock: one tick is one second. Without this the timestamps would
 	come from the wall clock, which has nothing to do with what the run is doing."
@@ -100,14 +91,8 @@ GossipProtocolDevsTest >> letTheClocksFollowTheSimulationOf: aCollection [
 			 yourself)
 ]
 
-{ #category : 'accessing' }
-GossipProtocolDevsTest >> protocolName [
-
-	^ self subclassResponsibility
-]
-
 { #category : 'running' }
-GossipProtocolDevsTest >> runRounds: aNumber from: aTick doing: aBlock [
+GossipClusterDevsTest >> runRounds: aNumber from: aTick doing: aBlock [
 	"One round per step, with the step number handed to the block so that a test can say when something happens."
 
 	| tick |
@@ -123,7 +108,7 @@ GossipProtocolDevsTest >> runRounds: aNumber from: aTick doing: aBlock [
 ]
 
 { #category : 'running' }
-GossipProtocolDevsTest >> setUp [
+GossipClusterDevsTest >> setUp [
 
 	super setUp.
 	network := DEVSNetwork new
@@ -143,15 +128,8 @@ GossipProtocolDevsTest >> setUp [
 		              yourself
 ]
 
-{ #category : 'running' }
-GossipProtocolDevsTest >> valueOfKey: aString of: anEndpoint at: aGossiper [
-	"What that gossiper holds under the key of the member, or #gone."
-
-	^ aGossiper valueOfKey: aString atMember: anEndpoint ifAbsent: [ #gone ]
-]
-
 { #category : 'tests' }
-GossipProtocolDevsTest >> testAMemberThatRestartsIsSeenAsANewIncarnation [
+GossipClusterDevsTest >> testAMemberThatRestartsIsSeenAsANewIncarnation [
 	"What it published before is replaced, not merged."
 
 	| known |
@@ -166,7 +144,7 @@ GossipProtocolDevsTest >> testAMemberThatRestartsIsSeenAsANewIncarnation [
 ]
 
 { #category : 'tests' }
-GossipProtocolDevsTest >> testAnObserverReadsTheTableAndIsInNobodysTable [
+GossipClusterDevsTest >> testAnObserverReadsTheTableAndIsInNobodysTable [
 
 	| endpointObserver |
 	endpointObserver := GossipEndpoint address: #[ 127 0 0 1 ] port: 9003.
@@ -182,7 +160,7 @@ GossipProtocolDevsTest >> testAnObserverReadsTheTableAndIsInNobodysTable [
 ]
 
 { #category : 'tests' }
-GossipProtocolDevsTest >> testMembersConvergeDespiteLostDatagrams [
+GossipClusterDevsTest >> testMembersConvergeDespiteLostDatagrams [
 	"Every round is issued before the run: a network that has nothing pending
 	after a drop is not woken by a round fed to it from outside."
 
@@ -198,7 +176,7 @@ GossipProtocolDevsTest >> testMembersConvergeDespiteLostDatagrams [
 ]
 
 { #category : 'tests' }
-GossipProtocolDevsTest >> testThreeMembersGossipingOfTheirOwnAccordSurviveALossAndARestartInOneRun [
+GossipClusterDevsTest >> testThreeMembersGossipingOfTheirOwnAccordSurviveALossAndARestartInOneRun [
 	"The rounds are nobody's call here: each member gossips every so often on its
 	own, with periods that differ so that they interleave. The loss and the restart
 	are events of the same run. The third member is cut off from both others at 100
@@ -275,9 +253,16 @@ GossipProtocolDevsTest >> testThreeMembersGossipingOfTheirOwnAccordSurviveALossA
 ]
 
 { #category : 'tests' }
-GossipProtocolDevsTest >> testWithoutARestartWhatWasPublishedStands [
+GossipClusterDevsTest >> testWithoutARestartWhatWasPublishedStands [
 	"The counter-test, so that the one above measures the restart and not the passing of rounds."
 
 	self runRounds: 10 from: 0 doing: [ :round | ].
 	self assert: (self valueOfKey: 'service.test' of: endpointA at: gossB) equals: 'before'
+]
+
+{ #category : 'running' }
+GossipClusterDevsTest >> valueOfKey: aString of: anEndpoint at: aGossiper [
+	"What that gossiper holds under the key of the member, or #gone."
+
+	^ aGossiper valueOfKey: aString atMember: anEndpoint ifAbsent: [ #gone ]
 ]

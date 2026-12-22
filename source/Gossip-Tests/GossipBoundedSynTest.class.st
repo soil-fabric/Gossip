@@ -39,7 +39,6 @@ GossipBoundedSynTest >> setUp [
 	gossiper := TestGossiper new
 		            address: #[ 10 0 0 1 ];
 		            port: 4001;
-		            protocolName: #scuttlebutt;
 		            cluster: 'alpha';
 		            random: (Random seed: 1);
 		            yourself.
@@ -49,7 +48,7 @@ GossipBoundedSynTest >> setUp [
 { #category : 'private' }
 GossipBoundedSynTest >> synOf: aGossiper [
 
-	^ aGossiper protocol synMessageFrom: aGossiper localEndpoint
+	^ aGossiper synMessageFrom: aGossiper localEndpoint
 ]
 
 { #category : 'tests' }
@@ -80,11 +79,10 @@ GossipBoundedSynTest >> testASynOfAnObserverNamesNoSenderAndHoldsWhatItKnows [
 	observer := TestGossiper new
 		            address: #[ 10 0 0 8 ];
 		            port: 4008;
-		            protocolName: #scuttlebutt;
 		            cluster: 'alpha';
 		            yourself.
 	self addMembers: 3 to: observer.
-	syn := observer protocol synMessageFrom: nil.
+	syn := observer synMessageFrom: nil.
 	self assert: (syn at: 4) equals: nil.
 	self assert: (syn at: 5) size equals: 3.
 	self assert: syn sixth equals: 3
@@ -123,7 +121,7 @@ GossipBoundedSynTest >> testAnIncompleteSynIsAnsweredFromWhatItNamesAndAsksForTh
 
 	| table answer |
 	self addMembers: 2 to: gossiper.
-	table := gossiper protocol table.
+	table := gossiper table.
 	answer := table
 		          answerSynDigests: {
 				          { '10.0.1.1:4001'. 0. 0. 0. 0 }.
@@ -142,7 +140,7 @@ GossipBoundedSynTest >> testAnIncompleteSynLeavesTheMembersItDoesNotNameAlone [
 	| table |
 	table := GossipMemberTable for: gossiper.
 	self addMembers: 5 to: gossiper.
-	table := gossiper protocol table.
+	table := gossiper table.
 	self
 		assert: (table answerSynDigests: #(  ) complete: false) second
 		equals: #(  ).
@@ -154,19 +152,18 @@ GossipBoundedSynTest >> testAnObserverLearnsEveryMemberOfAClusterThatItsSynCanNa
 	"An observer holds no entry of its own and is answered where it asks from. As long as its table fits a syn it asks with a complete one and is told everything it lacks, as many members to a datagram as there are room for."
 
 	| observer node |
-	network := GossipLoopbackNetwork clusterOf: 17 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 17.
 	network roundsTimes: 10.
 	observer := TestGossiper new
 		            address: #[ 10 0 0 200 ];
 		            port: 4200;
-		            protocolName: #scuttlebutt;
 		            cluster: 'alpha';
 		            yourself.
 	30 timesRepeat: [
 		node := network gossipers atRandom.
 		network forgetDatagrams.
 		node
-			received: (observer encode: (observer protocol synMessageFrom: nil))
+			received: (observer encode: (observer synMessageFrom: nil))
 			from: observer localEndpoint.
 		(network datagramsOfKind: #ack) do: [ :each |
 			self assert: each second <= 1200.
@@ -190,7 +187,7 @@ GossipBoundedSynTest >> testTheAnswerToASynThatNamesLessThanItHoldsHasNoDeltasFo
 	"Through the protocol: a datagram that says it holds five members and names none is answered with what the receiver owes for what it was told, which is nothing, and a datagram that holds none and names none is answered with everything."
 
 	| ack |
-	network := GossipLoopbackNetwork clusterOf: 2 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 2.
 	gossiper := network gossipers first.
 	gossiper
 		received: '[2,''alpha'',''syn'',''10.0.9.9:4009'',[],5]'

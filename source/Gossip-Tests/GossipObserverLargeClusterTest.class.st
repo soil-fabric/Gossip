@@ -51,7 +51,7 @@ GossipObserverLargeClusterTest >> observerKnowsEverything [
 GossipObserverLargeClusterTest >> observerOn: aCount [
 	"Next to a cluster of that many members that has filled, asking two of its members. The budget is 400."
 
-	network := GossipLoopbackNetwork clusterOf: aCount protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: aCount.
 	network gossipers withIndexDo: [ :each :index |
 		each budget: 400.
 		each random: (Random seed: index).
@@ -60,7 +60,6 @@ GossipObserverLargeClusterTest >> observerOn: aCount [
 	network forgetDatagrams.
 	observer := network
 		            addObserverNumber: 1
-		            protocol: #scuttlebutt
 		            seeds: ((self members first: 2) collect: #localEndpoint).
 	observer budget: 400.
 	observer random: (Random seed: 77)

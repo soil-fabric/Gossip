@@ -137,7 +137,7 @@ GossipPackerTest >> testAValueThatIsWrittenUnderTwoKeysIsNotWrittenAsAReference 
 	"The one object under two keys would be [..],@n the second time, and the count would be too large; a member holds every value as a tree of its own."
 
 	| network shared |
-	network := GossipLoopbackNetwork clusterOf: 3 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 3.
 	shared := self aDictionary.
 	network gossipers first stateAt: 'one' put: shared.
 	network gossipers first stateAt: 'two' put: shared.
@@ -202,7 +202,7 @@ GossipPackerTest >> testAnItemThatDoesNotFitLeavesThePackerAsItWas [
 GossipPackerTest >> testEveryDatagramTheProtocolBuildsIsCountedExactly [
 
 	| network checked |
-	network := GossipLoopbackNetwork clusterOf: 5 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 5.
 	network gossipers first stateAt: 'text' put: self escapingString.
 	network gossipers last stateAt: 'map' put: (Dictionary new
 			 at: 'list' put: { nil. true. 3. 'it''s'. #(  ) };

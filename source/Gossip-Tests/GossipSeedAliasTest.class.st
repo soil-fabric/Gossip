@@ -30,7 +30,6 @@ GossipSeedAliasTest >> setUp [
 	1 to: 3 do: [ :index | | gossiper |
 		gossiper := network
 			            addGossiperNumber: index
-			            protocol: #scuttlebutt
 			            address: (SocketAddress fromDottedString: '10.10.1.' , index printString)
 			            port: 3700 + index.
 		gossiper stateAt: 'service.base' put: 'alpha' , index printString , ':3601'.
@@ -53,7 +52,7 @@ GossipSeedAliasTest >> testEveryImageHoldsOneMemberPerImageAndNoneUnderTheSeedAd
 	network roundsTimes: 12.
 	network gossipers do: [ :each |
 		self
-			assert: each protocol table addresses asSet
+			assert: each table addresses asSet
 			equals: ((1 to: 3) collect: [ :index | self identityTextOf: index ]) asSet.
 		self assert: each memberEndpoints size equals: 3.
 		self assert: (each trafficSnapshot at: 'dropped.foreign') equals: 0.

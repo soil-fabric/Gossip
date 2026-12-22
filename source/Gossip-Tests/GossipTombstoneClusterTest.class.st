@@ -19,8 +19,7 @@ GossipTombstoneClusterTest >> addNewMember [
 
 	| new |
 	new := network
-		       addGossiperNumber: network gossipers size + 1
-		       protocol: #scuttlebutt.
+		       addGossiperNumber: network gossipers size + 1.
 	self prepare: new index: 99.
 	new seedNodes: ((network gossipers first: 2) collect: #localEndpoint).
 	^ new
@@ -63,7 +62,7 @@ GossipTombstoneClusterTest >> delete: aKey at: aGossiper [
 	"Through the gossiper; answers the version the deletion has, which is the maxVersion of the member afterwards."
 
 	aGossiper removeStateAt: aKey.
-	^ aGossiper protocol table ownState maxVersion
+	^ aGossiper table ownState maxVersion
 ]
 
 { #category : 'private' }
@@ -121,7 +120,7 @@ GossipTombstoneClusterTest >> setUp [
 
 	super setUp.
 	start := DateAndTime year: 2026 month: 12 day: 14.
-	network := GossipLoopbackNetwork clusterOf: 5 protocol: #scuttlebutt.
+	network := GossipLoopbackNetwork clusterOf: 5.
 	network gossipers withIndexDo: [ :each :index |
 		self prepare: each index: index ].
 	self converge
@@ -141,8 +140,8 @@ GossipTombstoneClusterTest >> testADeletedKeyVanishesForAllAndAfterTheGraceNoTom
 	self assert: self tombstonesAnywhere equals: 0.
 	network gossipers do: [ :each |
 		| copy |
-		copy := each protocol table
-			        memberAt: writer protocol table ownAddress
+		copy := each table
+			        memberAt: writer table ownAddress
 			        ifAbsent: [ nil ].
 		self assert: copy lastGcVersion equals: version.
 		self assert: copy maxVersion equals: version ]
@@ -317,11 +316,11 @@ GossipTombstoneClusterTest >> testTheSameThroughADeltaFromTheStartThatIsCutWithN
 					               message last anySatisfy: [ :delta |
 						               delta isArray and: [
 							               delta size = 7 and: [
-								               (delta at: 1) = writer protocol table ownAddress
+								               (delta at: 1) = writer table ownAddress
 									               and: [
 										               (delta at: 4) = 0 and: [
 											               (delta at: 6) > 0
-												               and: [ (delta at: 5) < writer protocol table ownState maxVersion ] ] ] ] ] ] ] ].
+												               and: [ (delta at: 5) < writer table ownState maxVersion ] ] ] ] ] ] ] ].
 	self assert: startedOver.
 	self assertNoDatagramIsOverTheBudget
 ]
@@ -331,9 +330,9 @@ GossipTombstoneClusterTest >> tombstonesAnywhere [
 	"How many tombstones all the gossipers hold of all the members."
 
 	^ network gossipers inject: 0 into: [ :sum :gossiper |
-		  sum + (gossiper protocol table addresses inject: 0 into: [ :inner :address |
+		  sum + (gossiper table addresses inject: 0 into: [ :inner :address |
 			   inner
-			   + (gossiper protocol table
+			   + (gossiper table
 					    memberAt: address
 					    ifAbsent: [ nil ]) numberOfTombstones ]) ]
 ]

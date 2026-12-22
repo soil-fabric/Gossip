@@ -49,7 +49,7 @@ GossipDatagramHandlingTest >> testAReadableDatagramStillArrives [
 	"The guard must not cost the ordinary case."
 
 	server
-		received: (gossiper encode: (gossiper protocol synMessageFrom: nil))
+		received: (gossiper encode: (gossiper synMessageFrom: nil))
 		from: from.
 	self assert: gossiper receivedMessages size equals: 1
 ]
